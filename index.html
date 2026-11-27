@@ -200,11 +200,12 @@ async function notificar(titulo, cuerpo){
 }
 function render(){
   $('#mesTxt').textContent = nombreMes(mes);
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === vista));
-  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más' };
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (vista === 'editar' ? 'mas' : vista)));
+  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más', editar: 'Categorías' };
   $('#titulo').textContent = T[vista];
-  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas })[vista]();
-  window.scrollTo(0, 0);
+  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas, editar: vEditar })[vista]();
+  if (render.ult !== vista) window.scrollTo(0, 0);
+  render.ult = vista;
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { vista = b.dataset.v; render(); });
 function cambiarMes(delta){ const [y, m] = mes.split('-').map(Number); const d = new Date(y, m - 1 + delta, 1); mes = `${d.getFullYear()}-${pad(d.getMonth()+1)}`; render(); }
@@ -305,12 +306,67 @@ function vAhorro(){
   h += `<div class="card"><h2>${nombreMes(m)}</h2><div class="dias">${cal}</div><p class="ayuda">Verde: ahorraste. Rojo: no ahorraste.</p></div>`;
   return h;
 }
+function vEditar(){
+  const jsq = t => esc(t).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  let h = `<button class="btn sec" style="margin:0 0 12px" onclick="vista='mas';render()">‹ Volver</button>`;
+  h += `<div class="card"><h2>💰 Fuentes de ingreso</h2>`;
+  E.config.ingresos.forEach((i, n) => {
+    h += `<div class="row"><div class="l" style="flex:1"><div>${esc(i.concepto)}</div><small>Ingreso esperado al mes</small></div>
+      <input style="width:130px;font-size:15px;padding:8px" inputmode="numeric" value="${fmt(i.valor)}" onchange="editarIngreso(${n}, this.value)">
+      <button class="borrar" onclick="borrarIngreso(${n})" aria-label="Borrar">🗑</button></div>`;
+  });
+  h += `<label>Nueva fuente de ingreso</label><input id="nIngNombre" placeholder="Ej: Arriendo, Prima, Ventas">
+    <input id="nIngValor" inputmode="numeric" placeholder="$ valor esperado al mes (opcional)" style="margin-top:6px" oninput="this.value=soloDigitos(this.value)?'$ '+soloDigitos(this.value).toLocaleString('es-CO'):''">
+    <button class="btn" onclick="agregarIngreso()">+ Agregar ingreso</button></div>`;
+  for (const c of Object.keys(E.config.presupuesto)) {
+    h += `<div class="card"><div class="row" style="padding-top:0"><b>${esc(c)}</b><span>${fmt(presuCat(c))}<button class="borrar" onclick="borrarCategoria('${jsq(c)}')" aria-label="Borrar categoría">🗑</button></span></div>`;
+    for (const [sb, v] of Object.entries(E.config.presupuesto[c])) {
+      h += `<div class="row"><div class="l" style="flex:1"><div>${esc(sb)}</div></div>
+        <input style="width:130px;font-size:15px;padding:8px" inputmode="numeric" value="${fmt(v)}" onchange="editarConcepto('${jsq(c)}','${jsq(sb)}', this.value)">
+        <button class="borrar" onclick="borrarConcepto('${jsq(c)}','${jsq(sb)}')" aria-label="Borrar">🗑</button></div>`;
+    }
+    h += `<div style="display:flex;gap:6px;margin-top:8px"><input data-cat="${esc(c)}" class="nConcepto" placeholder="Nuevo concepto" style="flex:2">
+      <input class="nConceptoValor" inputmode="numeric" placeholder="$ presupuesto" style="flex:1.3" oninput="this.value=soloDigitos(this.value)?'$ '+soloDigitos(this.value).toLocaleString('es-CO'):''">
+      <button class="btn" style="width:auto;margin:0;padding:0 14px" onclick="agregarConcepto(this)">+</button></div></div>`;
+  }
+  h += `<div class="card"><h2>➕ Nueva categoría de gasto</h2><input id="nCat" placeholder="Ej: Educación, Mascotas, Salud">
+    <button class="btn" onclick="agregarCategoria()">Crear categoría</button>
+    <p class="ayuda">Después de crearla, agrégale conceptos con su presupuesto.</p></div>`;
+  return h;
+}
+function editarIngreso(n, v){ E.config.ingresos[n].valor = soloDigitos(v); guardar(); toast('Guardado ✓'); render(); }
+function borrarIngreso(n){ if (!confirm('¿Borrar la fuente "' + E.config.ingresos[n].concepto + '"? Los ingresos ya registrados se conservan.')) return; E.config.ingresos.splice(n, 1); guardar(); render(); }
+function agregarIngreso(){
+  const nom = $('#nIngNombre').value.trim(); if (!nom) return toast('Escribe el nombre', 'warn');
+  if (E.config.ingresos.some(i => i.concepto.toLowerCase() === nom.toLowerCase())) return toast('Ya existe', 'warn');
+  E.config.ingresos.push({ fuente: nom, concepto: nom, valor: soloDigitos($('#nIngValor').value) }); guardar(); toast('Ingreso agregado ✓'); render();
+}
+function editarConcepto(c, sb, v){ E.config.presupuesto[c][sb] = soloDigitos(v); guardar(); toast('Presupuesto guardado ✓'); render(); }
+function borrarConcepto(c, sb){ if (!confirm('¿Borrar "' + sb + '"? Los gastos ya registrados se conservan.')) return; delete E.config.presupuesto[c][sb]; guardar(); render(); }
+function agregarConcepto(btn){
+  const box = btn.parentElement, inp = box.querySelector('.nConcepto'), c = inp.dataset.cat, nom = inp.value.trim();
+  if (!nom) return toast('Escribe el concepto', 'warn');
+  if (Object.values(E.config.presupuesto).some(o => nom in o)) return toast('Ese concepto ya existe', 'warn');
+  E.config.presupuesto[c][nom] = soloDigitos(box.querySelector('.nConceptoValor').value); guardar(); toast('Concepto agregado ✓'); render();
+}
+function agregarCategoria(){
+  const nom = $('#nCat').value.trim(); if (!nom) return toast('Escribe el nombre', 'warn');
+  if (Object.keys(E.config.presupuesto).some(c => c.toLowerCase() === nom.toLowerCase())) return toast('Esa categoría ya existe', 'warn');
+  E.config.presupuesto[nom] = {}; guardar(); toast('Categoría creada ✓'); render();
+  setTimeout(() => { const el = document.querySelector(`.nConcepto[data-cat="${CSS.escape(nom)}"]`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }, 50);
+}
+function borrarCategoria(c){
+  if (!confirm('¿Borrar la categoría "' + c + '" y todos sus conceptos? Los gastos ya registrados se conservan.')) return;
+  delete E.config.presupuesto[c]; guardar(); render();
+}
 function vMas(){
   return `<div class="card"><h2>Excel con dashboard</h2><p class="ayuda" style="margin-top:0">Descarga ${nombreMes(mes)} en Excel: dashboard, movimientos, presupuesto, plan de pagos, deudas y ahorro.</p>
     <button class="btn" onclick="exportarExcel()">📊 Exportar a Excel</button></div>
   <div class="card"><h2>Avisos</h2><p class="ayuda" style="margin-top:0">Permite las notificaciones para recibir el aviso cuando te pases del presupuesto.</p>
     <button class="btn sec" onclick="pedirPermiso()">🔔 Activar notificaciones</button>
     <button class="btn sec" onclick="calendario()">📲 Recordatorios de pagos y ahorro en el Calendario</button></div>
+  <div class="card"><h2>Categorías e ingresos</h2><p class="ayuda" style="margin-top:0">Agrega, cambia o borra categorías de gasto, conceptos, su presupuesto y tus fuentes de ingreso.</p>
+    <button class="btn" onclick="vista='editar';render()">✏️ Editar categorías e ingresos</button></div>
   <div class="card"><h2>Ahorro diario</h2><label for="cfgAhorro">Valor por día</label><input id="cfgAhorro" inputmode="numeric" value="${E.config.ahorroDiario.toLocaleString('es-CO')}">
     <button class="btn sec" onclick="guardarAhorroCfg()">Guardar</button></div>
   <div class="card"><h2>Copia de seguridad</h2><p class="ayuda" style="margin-top:0">Tus datos viven solo en este iPhone. Guarda una copia cada cierto tiempo (por ejemplo, en iCloud Drive).</p>
@@ -326,7 +382,7 @@ function formatearInput(el){ el.addEventListener('input', () => { const n = solo
 formatearInput($('#rMonto'));
 function llenarSubs(){ $('#rSub').innerHTML = Object.keys(E.config.presupuesto[$('#rCat').value] || {}).map(s => `<option>${esc(s)}</option>`).join(''); }
 function abrirRegistro(){
-  $('#rCat').innerHTML = Object.keys(E.config.presupuesto).map(c => `<option>${esc(c)}</option>`).join('');
+  $('#rCat').innerHTML = Object.keys(E.config.presupuesto).filter(c => Object.keys(E.config.presupuesto[c]).length).map(c => `<option>${esc(c)}</option>`).join('');
   $('#rFuente').innerHTML = E.config.ingresos.map(i => `<option value="${esc(i.concepto)}">${esc(i.concepto)}</option>`).join('') + '<option>Otro ingreso</option>';
   llenarSubs();
   $('#rMonto').value = ''; $('#rNota').value = ''; $('#rFecha').value = mes === mesDe(hoyISO()) ? hoyISO() : mes + '-01';
