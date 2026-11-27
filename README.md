@@ -1,0 +1,12 @@
+# Mis Finanzas
+
+App personal de finanzas para iPhone (web app instalable): gastos e ingresos, presupuesto con alertas, plan de pagos del mes con recordatorios en el Calendario, ahorro diario obligatorio y exportación a Excel con dashboard.
+
+Este repositorio solo tiene el código. Las cifras personales no están aquí: se cargan desde un archivo la primera vez y se guardan solo en el teléfono.
+
+## Instalar en el iPhone
+1. Abrir la dirección de la app en **Safari**.
+2. Tocar **Compartir** → **Agregar a pantalla de inicio**.
+3. Abrir la app desde el ícono y tocar **Cargar mis datos**.
+
+Incluye [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0 (licencia MIT, ver `exceljs-LICENSE.txt`).

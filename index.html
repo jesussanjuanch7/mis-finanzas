@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mis Finanzas</title>
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Finanzas">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{
+  --bg:#f4f6f5; --card:#ffffff; --text:#14201d; --muted:#61706c; --line:#e2e8e6;
+  --brand:#0f766e; --brand-soft:#d7f0ec; --ok:#15803d; --warn:#b45309; --bad:#b91c1c;
+  --ok-soft:#dcfce7; --warn-soft:#fef3c7; --bad-soft:#fee2e2;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0c1211; --card:#151d1b; --text:#e8efed; --muted:#93a39f; --line:#26302e;
+    --brand:#2dd4bf; --brand-soft:#123b36; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
+    --ok-soft:#14301f; --warn-soft:#3a2c0b; --bad-soft:#3b1414;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 4px}
+header h1{font-size:22px;margin:0}
+.mes{display:flex;align-items:center;gap:4px}
+.mes button{border:0;background:var(--card);color:var(--text);width:34px;height:34px;border-radius:10px;font-size:18px}
+.mes span{min-width:118px;text-align:center;font-weight:600;text-transform:capitalize}
+main{padding:8px 16px}
+.card{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:12px;border:1px solid var(--line)}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi small{display:block;color:var(--muted);font-size:12px}
+.kpi b{font-size:19px}
+.pos{color:var(--ok)} .neg{color:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .l{min-width:0}
+.row .l div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row small{color:var(--muted);font-size:12px}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:6px}
+.bar i.warn{background:var(--warn)} .bar i.bad{background:var(--bad)}
+.pill{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600;white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.warn{background:var(--warn-soft);color:var(--warn)} .pill.bad{background:var(--bad-soft);color:var(--bad)}
+.alerta{border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px}
+.alerta.bad{background:var(--bad-soft);color:var(--bad)} .alerta.warn{background:var(--warn-soft);color:var(--warn)}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:600;background:var(--brand);color:#fff;margin-top:8px}
+@media (prefers-color-scheme: dark){.btn{color:#04201c}}
+.btn.sec{background:var(--brand-soft);color:var(--brand)}
+.btn.peligro{background:var(--bad-soft);color:var(--bad)}
+.check{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);background:transparent;flex:none;font-size:15px;color:#fff}
+.check.on{background:var(--ok);border-color:var(--ok)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;border:0;background:none;color:var(--muted);padding:8px 0 6px;font-size:11px}
+nav button span{display:block;font-size:20px;line-height:1.2}
+nav button.on{color:var(--brand);font-weight:600}
+.fab{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:6}
+@media (prefers-color-scheme: dark){.fab{color:#04201c}}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:20}
+.modal.on{display:flex}
+.hoja{background:var(--card);width:100%;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.hoja h3{margin:0 0 12px;font-size:19px}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;padding:9px;border-radius:10px;font-weight:600;color:var(--muted);font-size:15px}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;font-size:17px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);-webkit-appearance:none;appearance:none}
+input.monto{font-size:28px;font-weight:700;text-align:center}
+.toast{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));padding:12px 14px;border-radius:14px;font-weight:600;z-index:30;display:none;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.toast.on{display:block}
+.toast.ok{background:var(--ok);color:#fff} .toast.warn{background:var(--warn);color:#fff} .toast.bad{background:var(--bad);color:#fff}
+.grande{font-size:40px;font-weight:800;text-align:center;margin:4px 0}
+.centro{text-align:center;color:var(--muted);font-size:14px}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px}
+.dias div{aspect-ratio:1;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;background:var(--line);color:var(--muted)}
+.dias .si{background:var(--ok);color:#fff} .dias .no{background:var(--bad-soft);color:var(--bad)} .dias .hoy{outline:2px solid var(--brand)}
+.vacio{color:var(--muted);text-align:center;padding:16px 0;font-size:14px}
+.borrar{border:0;background:none;color:var(--muted);font-size:18px;padding:4px 6px}
+.ayuda{font-size:13px;color:var(--muted);margin:6px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="titulo">Inicio</h1>
+  <div class="mes"><button id="mesAnt" aria-label="Mes anterior">‹</button><span id="mesTxt"></span><button id="mesSig" aria-label="Mes siguiente">›</button></div>
+</header>
+<main id="vista"></main>
+<button class="fab" id="fab" aria-label="Registrar">+</button>
+<nav>
+  <button data-v="inicio" class="on"><span>🏠</span>Inicio</button>
+  <button data-v="movs"><span>📋</span>Movimientos</button>
+  <button data-v="presu"><span>📊</span>Presupuesto</button>
+  <button data-v="pagos"><span>📅</span>Pagos</button>
+  <button data-v="ahorro"><span>🐷</span>Ahorro</button>
+  <button data-v="mas"><span>⚙️</span>Más</button>
+</nav>
+
+<div class="modal" id="mReg"><div class="hoja">
+  <h3>Registrar</h3>
+  <div class="seg"><button data-t="gasto" class="on">Gasto</button><button data-t="ingreso">Ingreso</button></div>
+  <input class="monto" id="rMonto" inputmode="numeric" placeholder="$ 0" autocomplete="off">
+  <div id="rCatsBox"><label>Categoría</label><select id="rCat"></select><label>Concepto</label><select id="rSub"></select></div>
+  <div id="rFuenteBox" style="display:none"><label>Fuente</label><select id="rFuente"></select></div>
+  <label>Fecha</label><input type="date" id="rFecha">
+  <label>Nota (opcional)</label><input id="rNota" placeholder="Ej: mercado Éxito">
+  <button class="btn" id="rGuardar">Guardar</button>
+  <button class="btn sec" id="rCancelar">Cancelar</button>
+</div></div>
+
+<div class="modal" id="mAhorro"><div class="hoja">
+  <h3>🐷 Ahorro de hoy</h3>
+  <p id="mAhorroTxt"></p>
+  <button class="btn" id="aSi">Sí, ya lo aparté</button>
+  <button class="btn sec" id="aLuego">Todavía no, recuérdame</button>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const CLAVE = 'finanzas_v1';
+const $ = s => document.querySelector(s);
+const fmt = n => '$ ' + Math.round(n || 0).toLocaleString('es-CO');
+const pad = n => String(n).padStart(2, '0');
+const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const mesDe = iso => iso.slice(0, 7);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const nombreMes = m => { const [y, mm] = m.split('-').map(Number); return `${MESES[mm-1]} ${y}`; };
+const diasDelMes = m => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm, 0).getDate(); };
+
+// ---------- Estado ----------
+// Tus cifras NO van en el código (que es público): se cargan una vez desde tu archivo y quedan solo en el teléfono.
+function estadoDesdeArchivo(D){
+  if (D.config && D.movimientos) return D; // copia de seguridad completa
+  if (!D.ingresos || !D.presupuesto || !D.planDePagos) throw new Error('formato');
+  return {
+    version: 1,
+    config: { ingresos: D.ingresos, presupuesto: D.presupuesto, planDePagos: D.planDePagos, deudas: D.deudas || [], ahorroDiario: D.ahorroDiarioPropuesto || D.ahorroDiario || 3000 },
+    movimientos: [],
+    pagos: {},          // { 'AAAA-MM': { item: idMovimiento } }
+    ahorro: {},         // { 'AAAA-MM-DD': valor }
+    ahorroInicio: hoyISO()
+  };
+}
+let E = null;
+try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
+function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { toast('No se pudo guardar en el teléfono', 'bad'); } }
+
+let mes = mesDe(hoyISO());
+let vista = 'inicio';
+
+// ---------- Cálculos ----------
+const catDeSub = sub => { for (const [c, subs] of Object.entries(E.config.presupuesto)) if (sub in subs) return c; return 'Imprevistos'; };
+const presuCat = c => Object.values(E.config.presupuesto[c] || {}).reduce((a, b) => a + b, 0);
+const presuTotal = () => Object.keys(E.config.presupuesto).reduce((a, c) => a + presuCat(c), 0);
+const movsMes = m => E.movimientos.filter(x => mesDe(x.fecha) === m);
+const gastado = (m, c, s) => movsMes(m).filter(x => x.tipo === 'gasto' && x.cat === c && (s === undefined || x.sub === s)).reduce((a, x) => a + x.valor, 0);
+const totalTipo = (m, t) => movsMes(m).filter(x => x.tipo === t).reduce((a, x) => a + x.valor, 0);
+const ingresoEsperado = () => E.config.ingresos.reduce((a, x) => a + x.valor, 0);
+function estadoPct(p){ return p >= 1 ? 'bad' : p >= 0.8 ? 'warn' : 'ok'; }
+function ahorroResumen(){
+  const hoy = hoyISO();
+  let racha = 0;
+  const d = new Date();
+  if (!E.ahorro[hoy]) d.setDate(d.getDate() - 1); // hoy aún tiene tiempo
+  for (;;) {
+    const iso = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    if (iso < E.ahorroInicio || !E.ahorro[iso]) break;
+    racha++; d.setDate(d.getDate() - 1);
+  }
+  let total = Object.values(E.ahorro).reduce((a, b) => a + b, 0);
+  // Días sin ahorrar desde el inicio hasta ayer = deuda de ahorro
+  let faltan = 0; const f = new Date(E.ahorroInicio + 'T12:00');
+  while (true) {
+    const iso = `${f.getFullYear()}-${pad(f.getMonth()+1)}-${pad(f.getDate())}`;
+    if (iso >= hoy) break;
+    if (!E.ahorro[iso]) faltan++;
+    f.setDate(f.getDate() + 1);
+  }
+  return { racha, total, faltan, deuda: faltan * E.config.ahorroDiario, hoyListo: !!E.ahorro[hoy] };
+}
+
+// ---------- UI general ----------
+let tId;
+function toast(msg, tipo = 'ok'){ const t = $('#toast'); t.textContent = msg; t.className = 'toast on ' + tipo; clearTimeout(tId); tId = setTimeout(() => t.className = 'toast', 3800); }
+async function notificar(titulo, cuerpo){
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) reg.showNotification(titulo, { body: cuerpo, icon: 'icon-192.png' }); else new Notification(titulo, { body: cuerpo });
+  } catch (e) {}
+}
+function render(){
+  $('#mesTxt').textContent = nombreMes(mes);
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === vista));
+  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más' };
+  $('#titulo').textContent = T[vista];
+  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas })[vista]();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { vista = b.dataset.v; render(); });
+function cambiarMes(delta){ const [y, m] = mes.split('-').map(Number); const d = new Date(y, m - 1 + delta, 1); mes = `${d.getFullYear()}-${pad(d.getMonth()+1)}`; render(); }
+$('#mesAnt').onclick = () => cambiarMes(-1);
+$('#mesSig').onclick = () => cambiarMes(1);
+
+// ---------- Vistas ----------
+function vInicio(){
+  const ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto'), A = ahorroResumen();
+  const alertas = Object.keys(E.config.presupuesto).map(c => ({ c, g: gastado(mes, c), p: presuCat(c) })).filter(x => x.p && x.g / x.p >= 0.8);
+  const hoyDia = new Date().getDate(), esMesActual = mes === mesDe(hoyISO());
+  const pend = E.config.planDePagos.filter(p => p.dia && !(E.pagos[mes] || {})[p.item]);
+  const proximos = pend.filter(p => !esMesActual || p.dia >= hoyDia).sort((a, b) => a.dia - b.dia).slice(0, 4);
+  const vencidos = esMesActual ? pend.filter(p => p.dia < hoyDia && `${mes}-${pad(p.dia)}` >= E.ahorroInicio) : [];
+  let h = '';
+  if (esMesActual && !A.hoyListo) h += `<div class="alerta warn">🐷 Aún no apartas el ahorro de hoy (${fmt(E.config.ahorroDiario)}). <a href="#" onclick="abrirAhorro();return false">Registrarlo</a></div>`;
+  if (A.deuda) h += `<div class="alerta bad">Debes ${fmt(A.deuda)} de ahorro (${A.faltan} día${A.faltan > 1 ? 's' : ''} sin ahorrar). Ponte al día en la pestaña Ahorro.</div>`;
+  if (vencidos.length) h += `<div class="alerta bad" onclick="vista='pagos';render()">⚠️ ${vencidos.length === 1 ? 'Tienes 1 pago vencido' : `Tienes ${vencidos.length} pagos vencidos`} sin marcar (${fmt(vencidos.reduce((a, p) => a + p.valor, 0))}): ${vencidos.slice(0, 3).map(p => esc(p.item)).join(', ')}${vencidos.length > 3 ? ' y ' + (vencidos.length - 3) + ' más' : ''}. Toca para revisarlos.</div>`;
+  alertas.forEach(a => h += `<div class="alerta ${estadoPct(a.g / a.p)}">${a.g >= a.p ? '🚨 Te pasaste' : '⚠️ Vas en ' + Math.round(a.g / a.p * 100) + '%'} del presupuesto de ${esc(a.c)}: ${fmt(a.g)} de ${fmt(a.p)}.</div>`);
+  h += `<div class="card"><h2>Resumen de ${nombreMes(mes)}</h2><div class="kpis">
+    <div class="kpi"><small>Ingresos</small><b class="pos">${fmt(ing)}</b></div>
+    <div class="kpi"><small>Gastos</small><b class="neg">${fmt(gas)}</b></div>
+    <div class="kpi"><small>Saldo</small><b class="${ing - gas >= 0 ? 'pos' : 'neg'}">${fmt(ing - gas)}</b></div>
+    <div class="kpi"><small>Presupuesto usado</small><b>${Math.round(gas / (presuTotal() || 1) * 100)}%</b></div>
+  </div><div class="bar"><i class="${estadoPct(gas / presuTotal())}" style="width:${Math.min(100, gas / presuTotal() * 100)}%"></i></div>
+  <p class="ayuda">Ingresos esperados del mes: ${fmt(ingresoEsperado())} · Presupuesto: ${fmt(presuTotal())}</p></div>`;
+  h += `<div class="card"><h2>🐷 Ahorro</h2><div class="kpis"><div class="kpi"><small>Racha</small><b>${A.racha} día${A.racha === 1 ? '' : 's'}</b></div><div class="kpi"><small>Ahorrado total</small><b class="pos">${fmt(A.total)}</b></div></div></div>`;
+  h += `<div class="card"><h2>Próximos pagos</h2>${proximos.length ? proximos.map(p => `<div class="row"><div class="l"><div>${esc(p.item)}</div><small>Día ${p.dia} · paga ${esc(p.pagaCon)}</small></div><b>${fmt(p.valor)}</b></div>`).join('') : '<div class="vacio">No hay pagos pendientes con fecha 🎉</div>'}</div>`;
+  return h;
+}
+function vMovs(){
+  const L = movsMes(mes).slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
+  if (!L.length) return '<div class="card"><div class="vacio">Aún no hay movimientos este mes.<br>Toca + para registrar el primero.</div></div>';
+  let h = '<div class="card">', dia = '';
+  for (const x of L) {
+    if (x.fecha !== dia) { dia = x.fecha; h += `<h2 style="margin-top:8px">${Number(dia.slice(8))} de ${MESES[Number(dia.slice(5, 7)) - 1]}</h2>`; }
+    h += `<div class="row"><div class="l"><div>${esc(x.tipo === 'gasto' ? x.sub : x.cat)}</div><small>${esc(x.tipo === 'gasto' ? x.cat : 'Ingreso')}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
+      <div style="display:flex;align-items:center;gap:4px"><b class="${x.tipo === 'gasto' ? 'neg' : 'pos'}">${x.tipo === 'gasto' ? '−' : '+'}${fmt(x.valor)}</b><button class="borrar" onclick="borrarMov(${x.id})" aria-label="Borrar">🗑</button></div></div>`;
+  }
+  return h + '</div>';
+}
+function vPresu(){
+  let h = '';
+  for (const c of Object.keys(E.config.presupuesto)) {
+    const p = presuCat(c), g = gastado(mes, c), pct = p ? g / p : 0, st = estadoPct(pct);
+    h += `<div class="card"><div class="row" style="padding-top:0"><div class="l"><div><b>${esc(c)}</b></div><small>${fmt(g)} de ${fmt(p)} · quedan ${fmt(p - g)}</small></div><span class="pill ${st}">${Math.round(pct * 100)}%</span></div>
+      <div class="bar"><i class="${st}" style="width:${Math.min(100, pct * 100)}%"></i></div>`;
+    for (const [s, v] of Object.entries(E.config.presupuesto[c])) {
+      const gs = gastado(mes, c, s);
+      h += `<div class="row"><div class="l"><div>${esc(s)}</div><small>${fmt(gs)} de ${fmt(v)}</small></div>${gs > v ? '<span class="pill bad">Excedido</span>' : gs >= v * 0.8 && gs ? '<span class="pill warn">Casi</span>' : ''}</div>`;
+    }
+    h += '</div>';
+  }
+  return h;
+}
+function vPagos(){
+  const P = E.pagos[mes] || {}, plan = E.config.planDePagos, conFecha = plan.filter(p => p.dia);
+  const hechos = conFecha.filter(p => P[p.item]).length;
+  const grupos = {};
+  plan.forEach(p => (grupos[p.pagaCon] = grupos[p.pagaCon] || []).push(p));
+  let h = `<div class="card"><h2>${hechos} de ${conFecha.length} pagos hechos</h2><div class="bar"><i style="width:${hechos / (conFecha.length || 1) * 100}%"></i></div>
+    <p class="ayuda">Al marcar un pago se registra solo como gasto en su categoría. Los gastos "durante el mes" (gasolina, mercado…) se van sumando con lo que registres con el botón +.</p>
+    <button class="btn sec" onclick="calendario()">📲 Agregar recordatorios al Calendario del iPhone</button></div>`;
+  const ingDe = f => (E.config.ingresos.find(i => i.fuente === f) || {}).valor;
+  for (const [f, items] of Object.entries(grupos)) {
+    const tot = items.reduce((a, p) => a + p.valor, 0);
+    const ing = ingDe(f), pasa = ing && tot > ing;
+    h += `<div class="card"><h2>Paga ${esc(f)} · <span class="${pasa ? 'neg' : ''}">${fmt(tot)}</span>${ing ? ' de ' + fmt(ing) : ''}</h2>${pasa ? `<p class="ayuda neg" style="margin-top:-4px">Estos pagos superan el ingreso de ${esc(f)} por ${fmt(tot - ing)}.</p>` : ''}`;
+    items.slice().sort((a, b) => (a.dia || 99) - (b.dia || 99)).forEach(p => {
+      if (!p.dia) {
+        const g = gastado(mes, catDeSub(p.item), p.item), st = estadoPct(g / p.valor);
+        h += `<div class="row"><div class="l" style="flex:1"><div>${esc(p.item)}</div><small>Durante el mes · llevas ${fmt(g)}</small><div class="bar"><i class="${st}" style="width:${Math.min(100, g / p.valor * 100)}%"></i></div></div><b>${fmt(p.valor)}</b></div>`;
+        return;
+      }
+      const on = !!P[p.item], venc = !on && mes === mesDe(hoyISO()) && p.dia < new Date().getDate() && `${mes}-${pad(p.dia)}` >= E.ahorroInicio;
+      h += `<div class="row"><button class="check ${on ? 'on' : ''}" onclick="togglePago('${esc(p.item).replace(/'/g, "\\'")}')" aria-label="Marcar pagado">${on ? '✓' : ''}</button>
+        <div class="l" style="flex:1"><div>${esc(p.item)}</div><small>${p.dia ? 'Día ' + p.dia : 'Durante el mes'}${venc ? ' · <span class="neg">vencido</span>' : ''}</small></div><b>${fmt(p.valor)}</b></div>`;
+    });
+    h += '</div>';
+  }
+  return h;
+}
+function vAhorro(){
+  const A = ahorroResumen(), m = mes, n = diasDelMes(m), hoy = hoyISO();
+  const [y, mm] = m.split('-').map(Number);
+  const primero = (new Date(y, mm - 1, 1).getDay() + 6) % 7; // lunes = 0
+  let cal = ['L','M','M','J','V','S','D'].map(d => `<div style="background:none">${d}</div>`).join('') + '<div style="background:none"></div>'.repeat(primero);
+  for (let d = 1; d <= n; d++) {
+    const iso = `${m}-${pad(d)}`;
+    const cls = E.ahorro[iso] ? 'si' : (iso < hoy && iso >= E.ahorroInicio ? 'no' : '');
+    cal += `<div class="${cls} ${iso === hoy ? 'hoy' : ''}">${d}</div>`;
+  }
+  let h = `<div class="card" style="text-align:center"><h2>Racha actual</h2><div class="grande">🔥 ${A.racha}</div><div class="centro">día${A.racha === 1 ? '' : 's'} seguidos ahorrando ${fmt(E.config.ahorroDiario)}</div>
+    ${A.hoyListo ? '<p class="pos" style="font-weight:600">✓ Ahorro de hoy listo</p>' : '<button class="btn" onclick="abrirAhorro()">Registrar el ahorro de hoy</button>'}</div>`;
+  if (A.deuda) h += `<div class="card"><h2>Deuda de ahorro</h2><p style="margin:0">Tienes <b class="neg">${A.faltan} día${A.faltan > 1 ? 's' : ''}</b> sin ahorrar. Debes apartar <b class="neg">${fmt(A.deuda)}</b> para ponerte al día. Esta deuda no se borra sola.</p>
+    <button class="btn" onclick="ponerseAlDia()">Ya aparté ${fmt(A.deuda)}, ponerme al día</button></div>`;
+  h += `<div class="card"><h2>Ahorrado en total</h2><div class="grande pos">${fmt(A.total)}</div><div class="centro">Este mes: ${fmt(Object.entries(E.ahorro).filter(([k]) => mesDe(k) === m).reduce((a, [, v]) => a + v, 0))}</div></div>`;
+  h += `<div class="card"><h2>${nombreMes(m)}</h2><div class="dias">${cal}</div><p class="ayuda">Verde: ahorraste. Rojo: no ahorraste.</p></div>`;
+  return h;
+}
+function vMas(){
+  return `<div class="card"><h2>Excel con dashboard</h2><p class="ayuda" style="margin-top:0">Descarga ${nombreMes(mes)} en Excel: dashboard, movimientos, presupuesto, plan de pagos, deudas y ahorro.</p>
+    <button class="btn" onclick="exportarExcel()">📊 Exportar a Excel</button></div>
+  <div class="card"><h2>Avisos</h2><p class="ayuda" style="margin-top:0">Permite las notificaciones para recibir el aviso cuando te pases del presupuesto.</p>
+    <button class="btn sec" onclick="pedirPermiso()">🔔 Activar notificaciones</button>
+    <button class="btn sec" onclick="calendario()">📲 Recordatorios de pagos y ahorro en el Calendario</button></div>
+  <div class="card"><h2>Ahorro diario</h2><label for="cfgAhorro">Valor por día</label><input id="cfgAhorro" inputmode="numeric" value="${E.config.ahorroDiario.toLocaleString('es-CO')}">
+    <button class="btn sec" onclick="guardarAhorroCfg()">Guardar</button></div>
+  <div class="card"><h2>Copia de seguridad</h2><p class="ayuda" style="margin-top:0">Tus datos viven solo en este iPhone. Guarda una copia cada cierto tiempo (por ejemplo, en iCloud Drive).</p>
+    <button class="btn sec" onclick="copiaSeguridad()">💾 Guardar copia</button>
+    <button class="btn sec" onclick="document.getElementById('restaurar').click()">📂 Restaurar copia</button>
+    <input type="file" id="restaurar" accept="application/json,.json" style="display:none" onchange="restaurar(this.files[0])"></div>`;
+}
+
+// ---------- Registrar ----------
+let tipoReg = 'gasto';
+const soloDigitos = s => Number(String(s).replace(/\D/g, '')) || 0;
+function formatearInput(el){ el.addEventListener('input', () => { const n = soloDigitos(el.value); el.value = n ? '$ ' + n.toLocaleString('es-CO') : ''; }); }
+formatearInput($('#rMonto'));
+function llenarSubs(){ $('#rSub').innerHTML = Object.keys(E.config.presupuesto[$('#rCat').value] || {}).map(s => `<option>${esc(s)}</option>`).join(''); }
+function abrirRegistro(){
+  $('#rCat').innerHTML = Object.keys(E.config.presupuesto).map(c => `<option>${esc(c)}</option>`).join('');
+  $('#rFuente').innerHTML = E.config.ingresos.map(i => `<option value="${esc(i.concepto)}">${esc(i.concepto)}</option>`).join('') + '<option>Otro ingreso</option>';
+  llenarSubs();
+  $('#rMonto').value = ''; $('#rNota').value = ''; $('#rFecha').value = mes === mesDe(hoyISO()) ? hoyISO() : mes + '-01';
+  $('#mReg').classList.add('on'); setTimeout(() => $('#rMonto').focus(), 50);
+}
+function setTipo(t){ tipoReg = t; document.querySelectorAll('#mReg .seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $('#rCatsBox').style.display = t === 'gasto' ? '' : 'none'; $('#rFuenteBox').style.display = t === 'ingreso' ? '' : 'none'; }
+document.querySelectorAll('#mReg .seg button').forEach(b => b.onclick = () => setTipo(b.dataset.t));
+$('#rCat').onchange = llenarSubs;
+$('#fab').onclick = () => { setTipo('gasto'); abrirRegistro(); };
+$('#rCancelar').onclick = () => $('#mReg').classList.remove('on');
+$('#mReg').onclick = e => { if (e.target.id === 'mReg') $('#mReg').classList.remove('on'); };
+$('#rGuardar').onclick = () => {
+  const valor = soloDigitos($('#rMonto').value), fecha = $('#rFecha').value || hoyISO();
+  if (!valor) { toast('Escribe el valor', 'warn'); return; }
+  const m = tipoReg === 'gasto'
+    ? { tipo: 'gasto', cat: $('#rCat').value, sub: $('#rSub').value }
+    : { tipo: 'ingreso', cat: $('#rFuente').value, sub: '' };
+  agregarMov({ ...m, valor, fecha, nota: $('#rNota').value.trim() });
+  $('#mReg').classList.remove('on');
+  render();
+};
+function agregarMov(m){
+  m.id = Date.now() + Math.floor(Math.random() * 1000);
+  E.movimientos.push(m); guardar();
+  if (m.tipo === 'gasto') revisarPresupuesto(mesDe(m.fecha), m.cat, m.sub); else toast('Ingreso guardado ✓');
+  return m.id;
+}
+function revisarPresupuesto(m, c, s){
+  const p = presuCat(c), g = gastado(m, c), ps = E.config.presupuesto[c][s] || 0, gs = gastado(m, c, s);
+  if (p && g > p) { const t = `Te pasaste del presupuesto de ${c} por ${fmt(g - p)}`; toast('🚨 ' + t, 'bad'); notificar('🚨 Presupuesto excedido', t); }
+  else if (ps && gs > ps) { const t = `${s} ya va en ${fmt(gs)} de ${fmt(ps)}`; toast('⚠️ ' + t, 'warn'); notificar('⚠️ ' + s, t); }
+  else if (p && g >= p * 0.8) { const t = `Ya usaste el ${Math.round(g / p * 100)}% de ${c}`; toast('⚠️ ' + t, 'warn'); notificar('⚠️ Cuidado con ' + c, t); }
+  else toast('Gasto guardado ✓');
+}
+function borrarMov(id){
+  if (!confirm('¿Borrar este movimiento?')) return;
+  E.movimientos = E.movimientos.filter(x => x.id !== id);
+  for (const m of Object.keys(E.pagos)) for (const [k, v] of Object.entries(E.pagos[m])) if (v === id) delete E.pagos[m][k];
+  guardar(); render();
+}
+
+// ---------- Plan de pagos ----------
+function togglePago(item){
+  const p = E.config.planDePagos.find(x => x.item === item); if (!p) return;
+  E.pagos[mes] = E.pagos[mes] || {};
+  const id = E.pagos[mes][item];
+  if (id) { E.movimientos = E.movimientos.filter(x => x.id !== id); delete E.pagos[mes][item]; guardar(); toast('Pago desmarcado', 'warn'); }
+  else {
+    const dia = Math.min(p.dia || new Date().getDate(), diasDelMes(mes));
+    const fecha = mes === mesDe(hoyISO()) ? hoyISO() : `${mes}-${pad(dia)}`;
+    E.pagos[mes][item] = agregarMov({ tipo: 'gasto', cat: catDeSub(item), sub: item, valor: p.valor, fecha, nota: 'Plan de pagos' });
+  }
+  render();
+}
+function icsTexto(){
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MisFinanzas//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Mis Finanzas'];
+  const now = new Date(), stamp = now.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const ini = `${now.getFullYear()}${pad(now.getMonth() + 1)}`;
+  const ev = (uid, dt, rrule, titulo, desc, alarmas) => {
+    L.push('BEGIN:VEVENT', `UID:${uid}@misfinanzas`, `DTSTAMP:${stamp}`, `DTSTART:${dt}`, `DURATION:PT15M`, `RRULE:${rrule}`, `SUMMARY:${titulo}`, `DESCRIPTION:${desc}`);
+    alarmas.forEach(a => L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${titulo}`, `TRIGGER:${a}`, 'END:VALARM'));
+    L.push('END:VEVENT');
+  };
+  E.config.planDePagos.filter(p => p.dia).forEach((p, i) => {
+    ev(`pago-${i}-${p.item.replace(/\W/g, '')}`, `${ini}${pad(p.dia)}T090000`, `FREQ=MONTHLY;BYMONTHDAY=${p.dia}`,
+       `💸 Pagar ${p.item} ${fmt(p.valor)}`, `Paga ${p.pagaCon}. Márcalo como pagado en Mis Finanzas.`, ['-P2D', 'PT0M']);
+  });
+  ev('ahorro-diario', `${ini}${pad(now.getDate())}T200000`, 'FREQ=DAILY', `🐷 Ahorro del día ${fmt(E.config.ahorroDiario)}`, 'Aparta tu ahorro y regístralo en Mis Finanzas.', ['PT0M']);
+  L.push('END:VCALENDAR');
+  return L.join('\r\n');
+}
+function calendario(){
+  // Se genera en el teléfono; Safari ofrece "Agregar todo" al Calendario.
+  const blob = new Blob([icsTexto()], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'recordatorios-finanzas.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast('Toca "Agregar todo" para guardar los recordatorios');
+}
+
+// ---------- Ahorro ----------
+function abrirAhorro(){
+  const A = ahorroResumen();
+  $('#mAhorroTxt').innerHTML = `Aparta <b>${fmt(E.config.ahorroDiario)}</b> hoy. Llevas <b>${A.racha}</b> día${A.racha === 1 ? '' : 's'} de racha${A.deuda ? ` y debes <b class="neg">${fmt(A.deuda)}</b> de días anteriores` : ''}.`;
+  $('#mAhorro').classList.add('on');
+}
+$('#aSi').onclick = () => { E.ahorro[hoyISO()] = E.config.ahorroDiario; guardar(); $('#mAhorro').classList.remove('on'); toast('🐷 ¡Ahorro registrado! Racha: ' + ahorroResumen().racha); render(); };
+$('#aLuego').onclick = () => { $('#mAhorro').classList.remove('on'); toast('Te queda pendiente el ahorro de hoy', 'warn'); render(); };
+function ponerseAlDia(){
+  const hoy = hoyISO(), f = new Date(E.ahorroInicio + 'T12:00');
+  while (true) { const iso = `${f.getFullYear()}-${pad(f.getMonth()+1)}-${pad(f.getDate())}`; if (iso >= hoy) break; if (!E.ahorro[iso]) E.ahorro[iso] = E.config.ahorroDiario; f.setDate(f.getDate() + 1); }
+  guardar(); toast('¡Al día con tu ahorro!'); render();
+}
+function guardarAhorroCfg(){ const v = soloDigitos($('#cfgAhorro').value); if (!v) return toast('Escribe un valor', 'warn'); E.config.ahorroDiario = v; guardar(); toast('Ahorro diario: ' + fmt(v)); }
+
+// ---------- Otros ----------
+async function pedirPermiso(){
+  if (!('Notification' in window)) { toast('Para recibir avisos, primero agrega la app a tu pantalla de inicio', 'warn'); return; }
+  const r = await Notification.requestPermission();
+  toast(r === 'granted' ? 'Notificaciones activadas ✓' : 'No se activaron las notificaciones', r === 'granted' ? 'ok' : 'warn');
+}
+async function entregarArchivo(blob, nombre){
+  try {
+    const file = new File([blob], nombre, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: nombre }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function copiaSeguridad(){ entregarArchivo(new Blob([JSON.stringify(E, null, 1)], { type: 'application/json' }), `finanzas-copia-${hoyISO()}.json`); }
+function restaurar(file){
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => { try { const d = estadoDesdeArchivo(JSON.parse(r.result)); if (E && !confirm('Esto reemplaza los datos actuales por los del archivo. ¿Seguir?')) return; const nuevo = !E; E = d; guardar(); toast('Datos cargados ✓'); arrancar(nuevo); } catch (e) { toast('Ese archivo no tiene el formato de Mis Finanzas', 'bad'); } };
+  r.readAsText(file);
+}
+function cargarScript(src){ return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); }); }
+
+async function exportarExcel(){
+  try {
+    toast('Preparando Excel…');
+    if (!window.ExcelJS) await cargarScript('exceljs.min.js');
+    const wb = new ExcelJS.Workbook(); wb.creator = 'Mis Finanzas';
+    const COP = '"$"#,##0', VERDE = 'FF0F766E', GRIS = 'FFF1F5F4';
+    const cab = (ws, fila) => { ws.getRow(fila).eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: VERDE } }; c.alignment = { vertical: 'middle' }; }); };
+    const titulo = (ws, txt) => { ws.getCell('A1').value = txt; ws.getCell('A1').font = { bold: true, size: 16, color: { argb: VERDE } }; };
+    const M = movsMes(mes), ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto'), A = ahorroResumen();
+    const ahorroMes = Object.entries(E.ahorro).filter(([k]) => mesDe(k) === mes).reduce((a, [, v]) => a + v, 0);
+    const P = E.pagos[mes] || {};
+
+    const dash = wb.addWorksheet('Dashboard', { views: [{ showGridLines: false }] }); // primera hoja
+
+    // Movimientos
+    const wm = wb.addWorksheet('Movimientos');
+    titulo(wm, 'Movimientos · ' + nombreMes(mes));
+    wm.addRow([]); wm.addRow(['Fecha', 'Tipo', 'Categoría', 'Concepto', 'Valor', 'Nota']); cab(wm, 3);
+    M.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(x => { const [y, mm, d] = x.fecha.split('-').map(Number); wm.addRow([new Date(Date.UTC(y, mm - 1, d)), x.tipo === 'gasto' ? 'Gasto' : 'Ingreso', x.tipo === 'gasto' ? x.cat : 'Ingreso', x.tipo === 'gasto' ? x.sub : x.cat, x.valor, x.nota || '']); });
+    wm.getColumn(1).numFmt = 'dd/mm/yyyy'; wm.getColumn(5).numFmt = COP;
+    [12, 10, 16, 26, 14, 28].forEach((w, i) => wm.getColumn(i + 1).width = w);
+    const ultMov = Math.max(4, 3 + M.length);
+    if (M.length) wm.autoFilter = `A3:F${ultMov}`;
+    wm.views = [{ state: 'frozen', ySplit: 3 }];
+
+    // Presupuesto (con fórmulas que leen la hoja Movimientos)
+    const wp = wb.addWorksheet('Presupuesto');
+    titulo(wp, 'Presupuesto vs. real · ' + nombreMes(mes));
+    wp.addRow([]); wp.addRow(['Categoría', 'Concepto', 'Presupuesto', 'Gastado', 'Disponible', '% usado']); cab(wp, 3);
+    for (const [c, subs] of Object.entries(E.config.presupuesto)) for (const [s, v] of Object.entries(subs)) {
+      const r = wp.rowCount + 1;
+      wp.addRow([c, s, v, { formula: `SUMIFS(Movimientos!$E$4:$E$${ultMov},Movimientos!$B$4:$B$${ultMov},"Gasto",Movimientos!$C$4:$C$${ultMov},A${r},Movimientos!$D$4:$D$${ultMov},B${r})`, result: gastado(mes, c, s) }, { formula: `C${r}-D${r}`, result: v - gastado(mes, c, s) }, { formula: `IF(C${r}=0,0,D${r}/C${r})`, result: v ? gastado(mes, c, s) / v : 0 }]);
+    }
+    const ultP = wp.rowCount;
+    ['C', 'D', 'E'].forEach(k => wp.getColumn(k).numFmt = COP); wp.getColumn('F').numFmt = '0%';
+    [16, 26, 14, 14, 14, 10].forEach((w, i) => wp.getColumn(i + 1).width = w);
+    wp.addConditionalFormatting({ ref: `F4:F${ultP}`, rules: [{ type: 'cellIs', operator: 'greaterThan', formulae: [1], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFECACA' } }, font: { color: { argb: 'FFB91C1C' }, bold: true } } }] });
+
+    // Dashboard
+    titulo(dash, 'Dashboard financiero · ' + nombreMes(mes));
+    dash.getCell('A2').value = 'Generado el ' + new Date().toLocaleDateString('es-CO'); dash.getCell('A2').font = { color: { argb: 'FF61706C' }, italic: true };
+    const kpis = [['Ingresos', ing, 'FF15803D'], ['Gastos', gas, 'FFB91C1C'], ['Saldo', ing - gas, ing - gas >= 0 ? 'FF15803D' : 'FFB91C1C'], ['Ahorro del mes', ahorroMes, 'FF0F766E']];
+    kpis.forEach(([n, v, col], i) => {
+      const c1 = dash.getCell(4, 1 + i * 2), c2 = dash.getCell(5, 1 + i * 2);
+      dash.mergeCells(4, 1 + i * 2, 4, 2 + i * 2); dash.mergeCells(5, 1 + i * 2, 5, 2 + i * 2);
+      c1.value = n; c1.font = { color: { argb: 'FF61706C' } };
+      c2.value = v; c2.numFmt = COP; c2.font = { bold: true, size: 18, color: { argb: col } };
+      [c1, c2].forEach(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GRIS } }; c.alignment = { horizontal: 'center' }; });
+    });
+    dash.getCell('A6').value = `Racha de ahorro: ${A.racha} días · Ahorrado en total: ${fmt(A.total)}${A.deuda ? ' · Deuda de ahorro: ' + fmt(A.deuda) : ''}`;
+    dash.getCell('A6').font = { italic: true };
+
+    let r = 8;
+    dash.getCell(r, 1).value = 'Presupuesto por categoría'; dash.getCell(r, 1).font = { bold: true, size: 13 }; r++;
+    dash.getRow(r).values = ['Categoría', 'Presupuesto', 'Gastado', 'Disponible', '% usado', 'Estado']; cab(dash, r); const iniCat = r + 1; r++;
+    for (const c of Object.keys(E.config.presupuesto)) {
+      const p = presuCat(c), g = gastado(mes, c);
+      dash.getRow(r).values = [c, { formula: `SUMIFS(Presupuesto!$C$4:$C$${ultP},Presupuesto!$A$4:$A$${ultP},A${r})`, result: p }, { formula: `SUMIFS(Presupuesto!$D$4:$D$${ultP},Presupuesto!$A$4:$A$${ultP},A${r})`, result: g }, { formula: `B${r}-C${r}`, result: p - g }, { formula: `IF(B${r}=0,0,C${r}/B${r})`, result: p ? g / p : 0 }, { formula: `IF(E${r}>1,"Excedido",IF(E${r}>=0.8,"Cuidado","Bien"))`, result: g > p ? 'Excedido' : g >= p * 0.8 ? 'Cuidado' : 'Bien' }];
+      r++;
+    }
+    const finCat = r - 1;
+    dash.getRow(r).values = ['TOTAL', { formula: `SUM(B${iniCat}:B${finCat})` }, { formula: `SUM(C${iniCat}:C${finCat})` }, { formula: `SUM(D${iniCat}:D${finCat})` }, { formula: `IF(B${r}=0,0,C${r}/B${r})` }];
+    dash.getRow(r).font = { bold: true }; r++;
+    for (let i = iniCat; i < r; i++) { ['B', 'C', 'D'].forEach(k => dash.getCell(`${k}${i}`).numFmt = COP); dash.getCell(`E${i}`).numFmt = '0%'; }
+    dash.addConditionalFormatting({ ref: `E${iniCat}:E${finCat}`, rules: [{ type: 'dataBar', minLength: 0, maxLength: 100, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: 'FF0F766E' } }] });
+    dash.addConditionalFormatting({ ref: `F${iniCat}:F${finCat}`, rules: [
+      { type: 'containsText', operator: 'containsText', text: 'Excedido', style: { font: { color: { argb: 'FFB91C1C' }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFEE2E2' } } } },
+      { type: 'containsText', operator: 'containsText', text: 'Cuidado', style: { font: { color: { argb: 'FFB45309' }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFEF3C7' } } } },
+      { type: 'containsText', operator: 'containsText', text: 'Bien', style: { font: { color: { argb: 'FF15803D' } } } }] });
+
+    r += 1;
+    dash.getCell(r, 1).value = 'Plan de pagos'; dash.getCell(r, 1).font = { bold: true, size: 13 }; r++;
+    const plan = E.config.planDePagos, fijos = plan.filter(p => p.dia), hechos = fijos.filter(p => P[p.item]);
+    dash.getCell(r, 1).value = 'Pagos fijos hechos'; dash.getCell(r, 2).value = `${hechos.length} de ${fijos.length}`; r++;
+    dash.getCell(r, 1).value = 'Valor pagado'; dash.getCell(r, 2).value = hechos.reduce((a, p) => a + p.valor, 0); dash.getCell(r, 2).numFmt = COP; r++;
+    dash.getCell(r, 1).value = 'Valor pendiente'; dash.getCell(r, 2).value = fijos.filter(p => !P[p.item]).reduce((a, p) => a + p.valor, 0); dash.getCell(r, 2).numFmt = COP; dash.getCell(r, 2).font = { color: { argb: 'FFB91C1C' }, bold: true }; r++;
+
+    r += 1;
+    dash.getCell(r, 1).value = 'Avance de deudas'; dash.getCell(r, 1).font = { bold: true, size: 13 }; r++;
+    dash.getRow(r).values = ['Deuda', 'Cuota', 'Cuotas pagadas', 'Cuotas totales', '% pagado']; cab(dash, r); const iniD = r + 1; r++;
+    E.config.deudas.forEach(d => { dash.getRow(r).values = [d.nombre, d.cuota, d.cuotasPagadas, d.cuotasTotales, d.cuotasTotales ? d.cuotasPagadas / d.cuotasTotales : 0]; dash.getCell(`B${r}`).numFmt = COP; dash.getCell(`E${r}`).numFmt = '0%'; r++; });
+    dash.addConditionalFormatting({ ref: `E${iniD}:E${r - 1}`, rules: [{ type: 'dataBar', minLength: 0, maxLength: 100, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: 'FF15803D' } }] });
+    [24, 15, 15, 15, 12, 12, 12, 14].forEach((w, i) => dash.getColumn(i + 1).width = w);
+
+    // Plan de pagos
+    const wpp = wb.addWorksheet('Plan de pagos');
+    titulo(wpp, 'Plan de pagos · ' + nombreMes(mes));
+    wpp.addRow([]); wpp.addRow(['Paga', 'Ítem', 'Valor', 'Día', 'Estado']); cab(wpp, 3);
+    plan.forEach(p => wpp.addRow([p.pagaCon, p.item, p.valor, p.dia || 'Durante el mes', p.dia ? (P[p.item] ? 'PAGADO' : 'PENDIENTE') : 'Gastado ' + fmt(gastado(mes, catDeSub(p.item), p.item))]));
+    wpp.getColumn(3).numFmt = COP; [12, 26, 14, 16, 12].forEach((w, i) => wpp.getColumn(i + 1).width = w);
+    wpp.addConditionalFormatting({ ref: `E4:E${wpp.rowCount}`, rules: [
+      { type: 'containsText', operator: 'containsText', text: 'PENDIENTE', style: { font: { color: { argb: 'FFB91C1C' }, bold: true } } },
+      { type: 'containsText', operator: 'containsText', text: 'PAGADO', style: { font: { color: { argb: 'FF15803D' }, bold: true } } }] });
+
+    // Deudas
+    const wdd = wb.addWorksheet('Deudas');
+    titulo(wdd, 'Deudas');
+    wdd.addRow([]); wdd.addRow(['Deuda', 'Valor total', 'Cuota', 'Tasa mensual', 'Cuotas totales', 'Cuotas pagadas', 'Cuotas faltantes']); cab(wdd, 3);
+    E.config.deudas.forEach(d => { const r2 = wdd.rowCount + 1; wdd.addRow([d.nombre, d.saldo, d.cuota, d.tasa, d.cuotasTotales, d.cuotasPagadas, { formula: `E${r2}-F${r2}`, result: d.cuotasTotales - d.cuotasPagadas }]); });
+    wdd.getColumn(2).numFmt = COP; wdd.getColumn(3).numFmt = COP; wdd.getColumn(4).numFmt = '0.00%';
+    [26, 16, 14, 13, 14, 14, 15].forEach((w, i) => wdd.getColumn(i + 1).width = w);
+
+    // Ahorro
+    const wa = wb.addWorksheet('Ahorro');
+    titulo(wa, 'Ahorro diario');
+    wa.addRow([]); wa.addRow(['Fecha', 'Valor']); cab(wa, 3);
+    Object.keys(E.ahorro).sort().forEach(k => { const [y, mm, d] = k.split('-').map(Number); wa.addRow([new Date(Date.UTC(y, mm - 1, d)), E.ahorro[k]]); });
+    wa.addRow(['TOTAL', { formula: `SUM(B4:B${Math.max(4, wa.rowCount)})`, result: A.total }]); wa.lastRow.font = { bold: true };
+    wa.getColumn(1).numFmt = 'dd/mm/yyyy'; wa.getColumn(2).numFmt = COP; wa.getColumn(1).width = 14; wa.getColumn(2).width = 14;
+
+    const buf = await wb.xlsx.writeBuffer();
+    await entregarArchivo(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Finanzas-${mes}.xlsx`);
+  } catch (e) {
+    console.error(e);
+    toast('No se pudo crear el Excel. Intenta de nuevo.', 'bad');
+  }
+}
+
+// ---------- Inicio ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+function bienvenida(){
+  document.querySelector('nav').style.display = 'none'; $('#fab').style.display = 'none'; document.querySelector('.mes').style.visibility = 'hidden';
+  $('#titulo').textContent = 'Mis Finanzas';
+  $('#vista').innerHTML = `<div class="card" style="text-align:center"><div class="grande">👋</div><h3 style="margin:4px 0 8px">Bienvenido</h3>
+    <p class="ayuda">Para empezar, carga el archivo con tus datos (presupuesto, plan de pagos y deudas). Se guarda solo en este iPhone.</p>
+    <button class="btn" onclick="document.getElementById('archivoInicial').click()">📂 Cargar mis datos</button>
+    <input type="file" id="archivoInicial" accept="application/json,.json" style="display:none" onchange="restaurar(this.files[0])"></div>`;
+}
+function arrancar(primeraVez){
+  document.querySelector('nav').style.display = ''; $('#fab').style.display = ''; document.querySelector('.mes').style.visibility = '';
+  render();
+  // El ahorro "obligatorio": al abrir la app, si no has ahorrado hoy, te lo pide primero.
+  if (!ahorroResumen().hoyListo) setTimeout(abrirAhorro, primeraVez ? 1200 : 400);
+}
+if (E && E.config) arrancar(); else bienvenida();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E) { render(); if (!ahorroResumen().hoyListo && !$('#mReg').classList.contains('on')) abrirAhorro(); } });
+</script>
+</body>
+</html>
