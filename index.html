@@ -238,12 +238,13 @@ function vInicio(){
   if (A.deuda) h += `<div class="alerta bad">Debes ${fmt(A.deuda)} de ahorro (${A.faltan} día${A.faltan > 1 ? 's' : ''} sin ahorrar). Ponte al día en la pestaña Ahorro.</div>`;
   if (vencidos.length) h += `<div class="alerta bad" onclick="vista='pagos';render()">⚠️ ${vencidos.length === 1 ? 'Tienes 1 pago vencido' : `Tienes ${vencidos.length} pagos vencidos`} sin marcar (${fmt(vencidos.reduce((a, p) => a + p.valor, 0))}): ${vencidos.slice(0, 3).map(p => esc(p.item)).join(', ')}${vencidos.length > 3 ? ' y ' + (vencidos.length - 3) + ' más' : ''}. Toca para revisarlos.</div>`;
   alertas.forEach(a => h += `<div class="alerta ${estadoPct(a.g / a.p)}">${a.g > a.p ? '🚨 Te pasaste' : '⚠️ Vas en ' + Math.round(a.g / a.p * 100) + '%'} del presupuesto de ${esc(a.c)}: ${fmt(a.g)} de ${fmt(a.p)}.</div>`);
+  const ahM = ahorroDelMes(mes);
   h += `<div class="card"><h2>Resumen de ${nombreMes(mes)}</h2><div class="kpis">
     <div class="kpi"><small>Ingresos</small><b class="pos">${fmt(ing)}</b></div>
     <div class="kpi"><small>Gastos</small><b class="neg">${fmt(gas)}</b></div>
-    <div class="kpi"><small>Saldo</small><b class="${ing - gas >= 0 ? 'pos' : 'neg'}">${fmt(ing - gas)}</b></div>
-    <div class="kpi"><small>Presupuesto usado</small><b>${Math.round(gas / (presuTotal() || 1) * 100)}%</b></div>
-  </div><div class="bar"><i class="${estadoPct(gas / presuTotal())}" style="width:${Math.min(100, gas / presuTotal() * 100)}%"></i></div>
+    <div class="kpi"><small>Ahorrado este mes</small><b>${fmt(ahM)}</b></div>
+    <div class="kpi"><small>Saldo disponible</small><b class="${ing - gas - ahM >= 0 ? 'pos' : 'neg'}">${fmt(ing - gas - ahM)}</b></div>
+  </div><p class="ayuda" style="margin:8px 0 0">Saldo = ingresos − gastos − ahorro · Presupuesto usado: ${Math.round(gas / (presuTotal() || 1) * 100)}%</p><div class="bar"><i class="${estadoPct(gas / presuTotal())}" style="width:${Math.min(100, gas / presuTotal() * 100)}%"></i></div>
   <p class="ayuda">Ingresos esperados del mes: ${fmt(ingresoEsperado())} · Presupuesto: ${fmt(presuTotal())}</p></div>`;
   h += `<div class="card"><h2>🐷 Ahorro</h2><div class="kpis"><div class="kpi"><small>Racha</small><b>${A.racha} día${A.racha === 1 ? '' : 's'}</b></div><div class="kpi"><small>Ahorrado total</small><b class="pos">${fmt(A.total)}</b></div></div></div>`;
   h += `<div class="card"><h2>Próximos pagos</h2>${proximos.length ? proximos.map(p => `<div class="row"><div class="l"><div>${esc(p.item)}</div><small>Día ${p.dia} · paga ${esc(p.pagaCon)}</small></div><b>${fmt(p.valor)}</b></div>`).join('') : '<div class="vacio">No hay pagos pendientes con fecha 🎉</div>'}</div>`;
@@ -554,7 +555,7 @@ async function exportarExcel(){
     const cab = (ws, fila) => { ws.getRow(fila).eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: VERDE } }; c.alignment = { vertical: 'middle' }; }); };
     const titulo = (ws, txt) => { ws.getCell('A1').value = txt; ws.getCell('A1').font = { bold: true, size: 16, color: { argb: VERDE } }; };
     const M = movsMes(mes), ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto'), A = ahorroResumen();
-    const ahorroMes = Object.entries(E.ahorro).filter(([k]) => mesDe(k) === mes).reduce((a, [, v]) => a + v, 0);
+    const ahorroMes = ahorroDelMes(mes);
     const P = E.pagos[mes] || {};
 
     const dash = wb.addWorksheet('Dashboard', { views: [{ showGridLines: false }] }); // primera hoja
@@ -586,7 +587,7 @@ async function exportarExcel(){
     // Dashboard
     titulo(dash, 'Dashboard financiero · ' + nombreMes(mes));
     dash.getCell('A2').value = 'Generado el ' + new Date().toLocaleDateString('es-CO'); dash.getCell('A2').font = { color: { argb: 'FF61706C' }, italic: true };
-    const kpis = [['Ingresos', ing, 'FF15803D'], ['Gastos', gas, 'FFB91C1C'], ['Saldo', ing - gas, ing - gas >= 0 ? 'FF15803D' : 'FFB91C1C'], ['Ahorro del mes', ahorroMes, 'FF0F766E']];
+    const kpis = [['Ingresos', ing, 'FF15803D'], ['Gastos', gas, 'FFB91C1C'], ['Ahorro del mes', ahorroMes, 'FF0F766E'], ['Saldo (tras ahorro)', ing - gas - ahorroMes, ing - gas - ahorroMes >= 0 ? 'FF15803D' : 'FFB91C1C']];
     kpis.forEach(([n, v, col], i) => {
       const c1 = dash.getCell(4, 1 + i * 2), c2 = dash.getCell(5, 1 + i * 2);
       dash.mergeCells(4, 1 + i * 2, 4, 2 + i * 2); dash.mergeCells(5, 1 + i * 2, 5, 2 + i * 2);
