@@ -123,6 +123,10 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
 
 <div class="toast" id="toast"></div>
 
+<script src="firebase-config.js"></script>
+<script src="firebase-app-compat.js"></script>
+<script src="firebase-auth-compat.js"></script>
+<script src="firebase-firestore-compat.js"></script>
 <script>
 "use strict";
 const CLAVE = 'finanzas_v1';
@@ -156,7 +160,11 @@ try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
 // Ajuste pedido el 1 dic 2026: Prepagada Aylin y el ahorro los paga Motos.
 if (E && E.config && !E.migPagosMotos) { const pa = E.config.planDePagos.find(x => x.item === 'Prepagada Aylin'); if (pa) pa.pagaCon = 'Motos'; E.config.ahorroPagaCon = 'Motos'; E.migPagosMotos = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
-function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { toast('No se pudo guardar en el teléfono', 'bad'); } }
+function guardar(){
+  if (SYNC.user && E) { marcarCambios(); SYNC.prev = copia(E); }
+  guardarLocal();
+  if (SYNC.user) programarSubida();
+}
 
 let mes = mesDe(hoyISO());
 let vista = 'inicio';
@@ -388,7 +396,9 @@ function vMas(){
     <label for="cfgInicio">El ahorro empieza el</label><input type="date" id="cfgInicio" value="${E.ahorroInicio}">
     <p class="ayuda">Los días anteriores a esta fecha no cuentan para la racha ni para la deuda de ahorro.</p>
     <button class="btn sec" onclick="guardarAhorroCfg()">Guardar</button></div>
-  <div class="card"><h2>Copia de seguridad</h2><p class="ayuda" style="margin-top:0">Tus datos viven solo en este iPhone. Guarda una copia cada cierto tiempo (por ejemplo, en iCloud Drive).</p>
+  ${SYNC.user ? `<div class="card"><h2>🔄 Sincronización</h2><p class="ayuda" style="margin-top:0">Conectado como <b>${esc(SYNC.user.email)}</b>. Lo que registres aquí aparece en el otro teléfono.</p>
+    <button class="btn sec" onclick="cerrarSesion()">Cerrar sesión</button></div>` : ''}
+  <div class="card"><h2>Copia de seguridad</h2><p class="ayuda" style="margin-top:0">${SYNC.user ? 'Tus datos están en este teléfono y en tu cuenta de Firebase.' : 'Tus datos viven solo en este iPhone.'} Guarda una copia cada cierto tiempo (por ejemplo, en iCloud Drive).</p>
     <button class="btn sec" onclick="copiaSeguridad()">💾 Guardar copia</button>
     <button class="btn sec" onclick="document.getElementById('restaurar').click()">📂 Restaurar copia</button>
     <input type="file" id="restaurar" accept="application/json,.json" style="display:none" onchange="restaurar(this.files[0])"></div>`;
@@ -653,6 +663,103 @@ async function exportarExcel(){
   }
 }
 
+
+// ---------- Sincronización entre teléfonos (Firebase) ----------
+// Cada teléfono guarda sus datos localmente y los mezcla con la copia en la nube.
+// En cada dato gana el cambio más reciente; los movimientos se suman y los borrados se respetan.
+const SYNC = { activo: !!(window.FIREBASE_CONFIG && window.firebase), user: null, ref: null, unsub: null, remoto: null, prev: null, timer: null, listo: false };
+const copia = o => o == null ? o : JSON.parse(JSON.stringify(o));
+const estable = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((r, x) => (r[x] = v[x], r), {}) : v);
+function aplanarPagos(p){ const r = {}; for (const [m, o] of Object.entries(p || {})) for (const [it, v] of Object.entries(o || {})) r[m + '|' + it] = v; return r; }
+function desaplanarPagos(f){ const r = {}; for (const [k, v] of Object.entries(f)) { const i = k.indexOf('|'); (r[k.slice(0, i)] = r[k.slice(0, i)] || {})[k.slice(i + 1)] = v; } return r; }
+function guardarLocal(){ try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { toast('No se pudo guardar en el teléfono', 'bad'); } }
+function marcarCambios(){
+  const P = SYNC.prev || {}, now = Date.now(), dif = (a, b) => estable(a) !== estable(b);
+  E.ts = E.ts || {}; E.del = E.del || [];
+  if (dif(E.config, P.config)) E.ts.config = now;
+  if (E.ahorroInicio !== P.ahorroInicio) E.ts.inicio = now;
+  for (const k of new Set([...Object.keys(E.ahorro || {}), ...Object.keys(P.ahorro || {})])) if ((E.ahorro || {})[k] !== (P.ahorro || {})[k]) E.ts['a:' + k] = now;
+  const fe = aplanarPagos(E.pagos), fp = aplanarPagos(P.pagos);
+  for (const k of new Set([...Object.keys(fe), ...Object.keys(fp)])) if (fe[k] !== fp[k]) E.ts['p:' + k] = now;
+  const ids = new Set((E.movimientos || []).map(m => m.id));
+  for (const m of (P.movimientos || [])) if (!ids.has(m.id) && !E.del.includes(m.id)) E.del.push(m.id);
+}
+function fusionar(a, b){
+  if (!a) return copia(b); if (!b) return copia(a);
+  const ta = a.ts || {}, tb = b.ts || {}, r = copia(a);
+  // 'b' si el remoto es más reciente, 'a' si el local, '=' si ninguno tiene fecha (entonces se suman)
+  const gana = k => (tb[k] || 0) > (ta[k] || 0) ? 'b' : (ta[k] || 0) > (tb[k] || 0) ? 'a' : '=';
+  const elegir = (k, A, B) => { const g = gana(k); return g === 'b' ? B : g === 'a' ? A : (A ?? B); };
+  r.ts = { ...ta }; for (const [k, v] of Object.entries(tb)) if (v > (r.ts[k] || 0)) r.ts[k] = v;
+  if (gana('config') === 'b') r.config = copia(b.config);
+  if (gana('inicio') === 'b') r.ahorroInicio = b.ahorroInicio;
+  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
+  const ah = {};
+  for (const k of new Set([...Object.keys(a.ahorro || {}), ...Object.keys(b.ahorro || {})])) { const v = elegir('a:' + k, (a.ahorro || {})[k], (b.ahorro || {})[k]); if (v) ah[k] = v; }
+  r.ahorro = ah;
+  const fa = aplanarPagos(a.pagos), fb = aplanarPagos(b.pagos), fp = {};
+  for (const k of new Set([...Object.keys(fa), ...Object.keys(fb)])) { const v = elegir('p:' + k, fa[k], fb[k]); if (v) fp[k] = v; }
+  r.pagos = desaplanarPagos(fp);
+  const del = new Set([...(a.del || []), ...(b.del || [])]); r.del = [...del].sort((x, y) => x - y);
+  const movs = new Map(); for (const m of [...(a.movimientos || []), ...(b.movimientos || [])]) if (!del.has(m.id)) movs.set(m.id, m);
+  r.movimientos = [...movs.values()].sort((x, y) => x.id - y.id);
+  return r;
+}
+function programarSubida(){ if (!SYNC.ref) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(subir, 600); }
+function subir(){
+  if (!SYNC.ref || !E) return;
+  if (SYNC.remoto) { E = fusionar(E, SYNC.remoto); SYNC.prev = copia(E); guardarLocal(); }
+  SYNC.remoto = copia(E);
+  SYNC.ref.set({ estado: JSON.stringify(E), actualizado: Date.now() }).catch(e => { console.error(e); toast('No se pudo sincronizar. Se reintentará.', 'warn'); });
+}
+function alRecibir(snap){
+  if (snap.metadata && snap.metadata.hasPendingWrites) return;
+  let remoto = null;
+  try { remoto = snap.exists ? JSON.parse(snap.data().estado) : null; } catch (e) { remoto = null; }
+  const primera = !SYNC.listo; SYNC.listo = true;
+  if (!remoto) { if (E && E.config) { SYNC.prev = null; subir(); if (primera && document.querySelector('nav').style.display === 'none') arrancar(); } else bienvenida(); return; }
+  SYNC.remoto = remoto;
+  const antes = estable(E), estabaVacio = !(E && E.config);
+  E = fusionar(E, remoto); SYNC.prev = copia(E); guardarLocal();
+  if (estable(E) !== estable(remoto)) programarSubida();
+  if (estabaVacio || document.querySelector('nav').style.display === 'none') arrancar(estabaVacio);
+  else if (estable(E) !== antes) { render(); if (!primera) toast('🔄 Actualizado desde el otro teléfono'); }
+}
+function pantallaLogin(){
+  document.querySelector('nav').style.display = 'none'; $('#fab').style.display = 'none'; document.querySelector('.mes').style.visibility = 'hidden';
+  $('#titulo').textContent = 'Mis Finanzas';
+  $('#vista').innerHTML = `<div class="card"><div class="grande" style="text-align:center">🔐</div><h3 style="margin:4px 0 8px;text-align:center">Inicia sesión</h3>
+    <p class="ayuda" style="text-align:center">Usa el correo y la contraseña del hogar. Así los dos teléfonos ven los mismos datos.</p>
+    <label for="lgCorreo">Correo</label><input id="lgCorreo" type="email" autocomplete="username" autocapitalize="off">
+    <label for="lgClave">Contraseña</label><input id="lgClave" type="password" autocomplete="current-password">
+    <button class="btn" id="lgEntrar" onclick="entrar()">Entrar</button></div>`;
+}
+async function entrar(){
+  const c = $('#lgCorreo').value.trim(), k = $('#lgClave').value;
+  if (!c || !k) return toast('Escribe el correo y la contraseña', 'warn');
+  $('#lgEntrar').disabled = true; $('#lgEntrar').textContent = 'Entrando…';
+  try { await firebase.auth().signInWithEmailAndPassword(c, k); }
+  catch (e) {
+    const m = { 'auth/invalid-credential': 'Correo o contraseña incorrectos', 'auth/wrong-password': 'Contraseña incorrecta', 'auth/user-not-found': 'Ese correo no está registrado', 'auth/invalid-email': 'El correo no es válido', 'auth/network-request-failed': 'Sin conexión a internet', 'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.' };
+    toast(m[e.code] || 'No se pudo iniciar sesión', 'bad'); $('#lgEntrar').disabled = false; $('#lgEntrar').textContent = 'Entrar';
+  }
+}
+function cerrarSesion(){ if (!confirm('¿Cerrar sesión? Este teléfono dejará de sincronizarse hasta que vuelvas a entrar.')) return; firebase.auth().signOut(); }
+function iniciarSync(){
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  const db = firebase.firestore();
+  db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+  if (E && E.config) arrancar(); else { $('#vista').innerHTML = '<div class="card"><div class="vacio">Conectando…</div></div>'; document.querySelector('nav').style.display = 'none'; $('#fab').style.display = 'none'; }
+  firebase.auth().onAuthStateChanged(u => {
+    if (SYNC.unsub) { SYNC.unsub(); SYNC.unsub = null; }
+    SYNC.user = u; SYNC.ref = null; SYNC.listo = false; SYNC.remoto = null;
+    if (!u) { pantallaLogin(); return; }
+    SYNC.ref = db.collection('hogares').doc(u.uid);
+    SYNC.prev = copia(E);
+    SYNC.unsub = SYNC.ref.onSnapshot({ includeMetadataChanges: false }, alRecibir, e => { console.error(e); toast('Error de sincronización: revisa las reglas de Firestore', 'bad'); });
+  });
+}
+
 // ---------- Inicio ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 function bienvenida(){
@@ -669,7 +776,7 @@ function arrancar(primeraVez){
   // El ahorro "obligatorio": al abrir la app, si no has ahorrado hoy, te lo pide primero.
   if (!ahorroResumen().hoyListo) setTimeout(abrirAhorro, primeraVez ? 1200 : 400);
 }
-if (E && E.config) arrancar(); else bienvenida();
+if (SYNC.activo) iniciarSync(); else if (E && E.config) arrancar(); else bienvenida();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E) { render(); if (!ahorroResumen().hoyListo && !$('#mReg').classList.contains('on')) abrirAhorro(); } });
 </script>
 </body>
