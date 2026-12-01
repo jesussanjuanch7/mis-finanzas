@@ -153,6 +153,8 @@ function estadoDesdeArchivo(D){
 let E = null;
 try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
 // Ajuste pedido: el ahorro arranca el 1 de diciembre de 2026 (solo una vez; luego se cambia en Más).
+// Ajuste pedido el 1 dic 2026: Prepagada Aylin y el ahorro los paga Motos.
+if (E && E.config && !E.migPagosMotos) { const pa = E.config.planDePagos.find(x => x.item === 'Prepagada Aylin'); if (pa) pa.pagaCon = 'Motos'; E.config.ahorroPagaCon = 'Motos'; E.migPagosMotos = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { toast('No se pudo guardar en el teléfono', 'bad'); } }
 
@@ -264,8 +266,20 @@ function vPresu(){
   }
   return h;
 }
+// El ahorro diario aparece en el plan como un ítem "durante el mes", pagado por quien elijas.
+const ahorroDelMes = m => Object.entries(E.ahorro).filter(([k]) => mesDe(k) === m && k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
+const planConAhorro = m => E.config.planDePagos.concat([{ item: 'Ahorro diario', valor: E.config.ahorroDiario * diasDelMes(m), dia: null, pagaCon: E.config.ahorroPagaCon || 'Motos', ahorro: true }]);
+const pagadores = () => [...new Set(E.config.planDePagos.map(p => p.pagaCon).concat(E.config.ingresos.map(i => i.fuente), [E.config.ahorroPagaCon || 'Motos']))];
+function selPagador(p){
+  const v = esc(p.item).replace(/'/g, "\\'");
+  return `<select style="width:auto;font-size:12px;padding:2px 6px;border-radius:8px;margin-left:4px" onchange="cambiarPagador('${v}', this.value)" aria-label="Quién paga">${pagadores().map(f => `<option ${f === p.pagaCon ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>`;
+}
+function cambiarPagador(item, f){
+  if (item === 'Ahorro diario') E.config.ahorroPagaCon = f; else { const p = E.config.planDePagos.find(x => x.item === item); if (p) p.pagaCon = f; }
+  guardar(); toast(`${item}: ahora lo paga ${f}`); render();
+}
 function vPagos(){
-  const P = E.pagos[mes] || {}, plan = E.config.planDePagos, conFecha = plan.filter(p => p.dia);
+  const P = E.pagos[mes] || {}, plan = planConAhorro(mes), conFecha = plan.filter(p => p.dia);
   const hechos = conFecha.filter(p => P[p.item]).length;
   const grupos = {};
   plan.forEach(p => (grupos[p.pagaCon] = grupos[p.pagaCon] || []).push(p));
@@ -279,13 +293,13 @@ function vPagos(){
     h += `<div class="card"><h2>Paga ${esc(f)} · <span class="${pasa ? 'neg' : ''}">${fmt(tot)}</span>${ing ? ' de ' + fmt(ing) : ''}</h2>${pasa ? `<p class="ayuda neg" style="margin-top:-4px">Estos pagos superan el ingreso de ${esc(f)} por ${fmt(tot - ing)}.</p>` : ''}`;
     items.slice().sort((a, b) => (a.dia || 99) - (b.dia || 99)).forEach(p => {
       if (!p.dia) {
-        const g = gastado(mes, catDeSub(p.item), p.item), st = estadoPct(g / p.valor);
-        h += `<div class="row"><div class="l" style="flex:1"><div>${esc(p.item)}</div><small>Durante el mes · llevas ${fmt(g)}</small><div class="bar"><i class="${st}" style="width:${Math.min(100, g / p.valor * 100)}%"></i></div></div><b>${fmt(p.valor)}</b></div>`;
+        const g = p.ahorro ? ahorroDelMes(mes) : gastado(mes, catDeSub(p.item), p.item), st = estadoPct(g / (p.valor || 1));
+        h += `<div class="row"><div class="l" style="flex:1"><div>${p.ahorro ? '🐷 ' : ''}${esc(p.item)}</div><small>${p.ahorro ? fmt(E.config.ahorroDiario) + ' al día · llevas ' : 'Durante el mes · llevas '}${fmt(g)} · paga ${selPagador(p)}</small><div class="bar"><i class="${st}" style="width:${Math.min(100, g / p.valor * 100)}%"></i></div></div><b>${fmt(p.valor)}</b></div>`;
         return;
       }
       const on = !!P[p.item], venc = !on && mes === mesDe(hoyISO()) && p.dia < new Date().getDate() && `${mes}-${pad(p.dia)}` >= E.ahorroInicio;
       h += `<div class="row"><button class="check ${on ? 'on' : ''}" onclick="togglePago('${esc(p.item).replace(/'/g, "\\'")}')" aria-label="Marcar pagado">${on ? '✓' : ''}</button>
-        <div class="l" style="flex:1"><div>${esc(p.item)}</div><small>${p.dia ? 'Día ' + p.dia : 'Durante el mes'}${venc ? ' · <span class="neg">vencido</span>' : ''}</small></div><b>${fmt(p.valor)}</b></div>`;
+        <div class="l" style="flex:1"><div>${esc(p.item)}</div><small>${p.dia ? 'Día ' + p.dia : 'Durante el mes'}${venc ? ' · <span class="neg">vencido</span>' : ''} · paga ${selPagador(p)}</small></div><b>${fmt(p.valor)}</b></div>`;
     });
     h += '</div>';
   }
@@ -609,7 +623,7 @@ async function exportarExcel(){
     const wpp = wb.addWorksheet('Plan de pagos');
     titulo(wpp, 'Plan de pagos · ' + nombreMes(mes));
     wpp.addRow([]); wpp.addRow(['Paga', 'Ítem', 'Valor', 'Día', 'Estado']); cab(wpp, 3);
-    plan.forEach(p => wpp.addRow([p.pagaCon, p.item, p.valor, p.dia || 'Durante el mes', p.dia ? (P[p.item] ? 'PAGADO' : 'PENDIENTE') : 'Gastado ' + fmt(gastado(mes, catDeSub(p.item), p.item))]));
+    planConAhorro(mes).forEach(p => wpp.addRow([p.pagaCon, p.item, p.valor, p.dia || 'Durante el mes', p.dia ? (P[p.item] ? 'PAGADO' : 'PENDIENTE') : (p.ahorro ? 'Ahorrado ' + fmt(ahorroDelMes(mes)) : 'Gastado ' + fmt(gastado(mes, catDeSub(p.item), p.item)))]));
     wpp.getColumn(3).numFmt = COP; [12, 26, 14, 16, 12].forEach((w, i) => wpp.getColumn(i + 1).width = w);
     wpp.addConditionalFormatting({ ref: `E4:E${wpp.rowCount}`, rules: [
       { type: 'containsText', operator: 'containsText', text: 'PENDIENTE', style: { font: { color: { argb: 'FFB91C1C' }, bold: true } } },
