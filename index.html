@@ -496,6 +496,7 @@ function calendario(){
 
 // ---------- Ahorro ----------
 function abrirAhorro(){
+  if (!E || document.querySelector('nav').style.display === 'none') return; // no tapar el inicio de sesión ni la bienvenida
   const A = ahorroResumen();
   $('#mAhorroTxt').innerHTML = `Aparta <b>${fmt(E.config.ahorroDiario)}</b> hoy. Llevas <b>${A.racha}</b> día${A.racha === 1 ? '' : 's'} de racha${A.deuda ? ` y debes <b class="neg">${fmt(A.deuda)}</b> de días anteriores` : ''}.`;
   $('#mAhorro').classList.add('on');
@@ -726,6 +727,7 @@ function alRecibir(snap){
   else if (estable(E) !== antes) { render(); if (!primera) toast('🔄 Actualizado desde el otro teléfono'); }
 }
 function pantallaLogin(){
+  document.querySelectorAll('.modal').forEach(m => m.classList.remove('on'));
   document.querySelector('nav').style.display = 'none'; $('#fab').style.display = 'none'; document.querySelector('.mes').style.visibility = 'hidden';
   $('#titulo').textContent = 'Mis Finanzas';
   $('#vista').innerHTML = `<div class="card"><div class="grande" style="text-align:center">🔐</div><h3 style="margin:4px 0 8px;text-align:center">Inicia sesión</h3>
@@ -749,11 +751,12 @@ function iniciarSync(){
   firebase.initializeApp(window.FIREBASE_CONFIG);
   const db = firebase.firestore();
   db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
-  if (E && E.config) arrancar(); else { $('#vista').innerHTML = '<div class="card"><div class="vacio">Conectando…</div></div>'; document.querySelector('nav').style.display = 'none'; $('#fab').style.display = 'none'; }
+  $('#vista').innerHTML = '<div class="card"><div class="vacio">Conectando…</div></div>'; document.querySelector('nav').style.display = 'none'; $('#fab').style.display = 'none';
   firebase.auth().onAuthStateChanged(u => {
     if (SYNC.unsub) { SYNC.unsub(); SYNC.unsub = null; }
     SYNC.user = u; SYNC.ref = null; SYNC.listo = false; SYNC.remoto = null;
     if (!u) { pantallaLogin(); return; }
+    if (E && E.config) arrancar(); // con sesión iniciada, se muestran los datos locales de una vez
     SYNC.ref = db.collection('hogares').doc(u.uid);
     SYNC.prev = copia(E);
     SYNC.unsub = SYNC.ref.onSnapshot({ includeMetadataChanges: false }, alRecibir, e => { console.error(e); toast('Error de sincronización: revisa las reglas de Firestore', 'bad'); });
