@@ -147,11 +147,13 @@ function estadoDesdeArchivo(D){
     movimientos: [],
     pagos: {},          // { 'AAAA-MM': { item: idMovimiento } }
     ahorro: {},         // { 'AAAA-MM-DD': valor }
-    ahorroInicio: hoyISO()
+    ahorroInicio: hoyISO() < '2026-12-01' ? '2026-12-01' : hoyISO()
   };
 }
 let E = null;
 try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
+// Ajuste pedido: el ahorro arranca el 1 de diciembre de 2026 (solo una vez; luego se cambia en Más).
+if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { toast('No se pudo guardar en el teléfono', 'bad'); } }
 
 let mes = mesDe(hoyISO());
@@ -176,7 +178,7 @@ function ahorroResumen(){
     if (iso < E.ahorroInicio || !E.ahorro[iso]) break;
     racha++; d.setDate(d.getDate() - 1);
   }
-  let total = Object.values(E.ahorro).reduce((a, b) => a + b, 0);
+  let total = Object.entries(E.ahorro).filter(([k]) => k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
   // Días sin ahorrar desde el inicio hasta ayer = deuda de ahorro
   let faltan = 0; const f = new Date(E.ahorroInicio + 'T12:00');
   while (true) {
@@ -185,7 +187,7 @@ function ahorroResumen(){
     if (!E.ahorro[iso]) faltan++;
     f.setDate(f.getDate() + 1);
   }
-  return { racha, total, faltan, deuda: faltan * E.config.ahorroDiario, hoyListo: !!E.ahorro[hoy] };
+  return { racha, total, faltan, deuda: faltan * E.config.ahorroDiario, hoyListo: !!E.ahorro[hoy] || hoy < E.ahorroInicio };
 }
 
 // ---------- UI general ----------
@@ -368,6 +370,8 @@ function vMas(){
   <div class="card"><h2>Categorías e ingresos</h2><p class="ayuda" style="margin-top:0">Agrega, cambia o borra categorías de gasto, conceptos, su presupuesto y tus fuentes de ingreso.</p>
     <button class="btn" onclick="vista='editar';render()">✏️ Editar categorías e ingresos</button></div>
   <div class="card"><h2>Ahorro diario</h2><label for="cfgAhorro">Valor por día</label><input id="cfgAhorro" inputmode="numeric" value="${E.config.ahorroDiario.toLocaleString('es-CO')}">
+    <label for="cfgInicio">El ahorro empieza el</label><input type="date" id="cfgInicio" value="${E.ahorroInicio}">
+    <p class="ayuda">Los días anteriores a esta fecha no cuentan para la racha ni para la deuda de ahorro.</p>
     <button class="btn sec" onclick="guardarAhorroCfg()">Guardar</button></div>
   <div class="card"><h2>Copia de seguridad</h2><p class="ayuda" style="margin-top:0">Tus datos viven solo en este iPhone. Guarda una copia cada cierto tiempo (por ejemplo, en iCloud Drive).</p>
     <button class="btn sec" onclick="copiaSeguridad()">💾 Guardar copia</button>
@@ -476,7 +480,7 @@ function ponerseAlDia(){
   while (true) { const iso = `${f.getFullYear()}-${pad(f.getMonth()+1)}-${pad(f.getDate())}`; if (iso >= hoy) break; if (!E.ahorro[iso]) E.ahorro[iso] = E.config.ahorroDiario; f.setDate(f.getDate() + 1); }
   guardar(); toast('¡Al día con tu ahorro!'); render();
 }
-function guardarAhorroCfg(){ const v = soloDigitos($('#cfgAhorro').value); if (!v) return toast('Escribe un valor', 'warn'); E.config.ahorroDiario = v; guardar(); toast('Ahorro diario: ' + fmt(v)); }
+function guardarAhorroCfg(){ const v = soloDigitos($('#cfgAhorro').value), ini = $('#cfgInicio').value; if (!v) return toast('Escribe un valor', 'warn'); if (!/^\d{4}-\d{2}-\d{2}$/.test(ini)) return toast('Elige la fecha de inicio', 'warn'); E.config.ahorroDiario = v; E.ahorroInicio = ini; E.ahorroInicioFijado = true; guardar(); toast(`Ahorro de ${fmt(v)} desde el ${Number(ini.slice(8))} de ${MESES[Number(ini.slice(5, 7)) - 1]} ${ini.slice(0, 4)}`); render(); }
 
 // ---------- Otros ----------
 async function pedirPermiso(){
@@ -607,7 +611,7 @@ async function exportarExcel(){
     const wa = wb.addWorksheet('Ahorro');
     titulo(wa, 'Ahorro diario');
     wa.addRow([]); wa.addRow(['Fecha', 'Valor']); cab(wa, 3);
-    Object.keys(E.ahorro).sort().forEach(k => { const [y, mm, d] = k.split('-').map(Number); wa.addRow([new Date(Date.UTC(y, mm - 1, d)), E.ahorro[k]]); });
+    Object.keys(E.ahorro).filter(k => k >= E.ahorroInicio).sort().forEach(k => { const [y, mm, d] = k.split('-').map(Number); wa.addRow([new Date(Date.UTC(y, mm - 1, d)), E.ahorro[k]]); });
     wa.addRow(['TOTAL', { formula: `SUM(B4:B${Math.max(4, wa.rowCount)})`, result: A.total }]); wa.lastRow.font = { bold: true };
     wa.getColumn(1).numFmt = 'dd/mm/yyyy'; wa.getColumn(2).numFmt = COP; wa.getColumn(1).width = 14; wa.getColumn(2).width = 14;
 
