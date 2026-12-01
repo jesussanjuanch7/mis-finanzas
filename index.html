@@ -84,6 +84,11 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
 .vacio{color:var(--muted);text-align:center;padding:16px 0;font-size:14px}
 .borrar{border:0;background:none;color:var(--muted);font-size:18px;padding:4px 6px}
 .ayuda{font-size:13px;color:var(--muted);margin:6px 0 0}
+.hb{margin:10px 0 0}.hb .t{display:flex;justify-content:space-between;gap:8px;font-size:14px}.hb .t small{color:var(--muted)}
+.hb .track{height:12px;margin-top:5px;position:relative}.hb .track i{display:block;height:100%;background:var(--brand);border-radius:0 4px 4px 0;min-width:2px}
+.hb .track i.bad{background:var(--bad)}.hb .track b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.55}
+.grafico{position:relative}.grafico svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
+.tip{position:absolute;pointer-events:none;background:var(--text);color:var(--bg);font-size:12px;padding:6px 8px;border-radius:8px;white-space:nowrap;transform:translate(-50%,-110%);display:none}
 </style>
 </head>
 <body>
@@ -157,7 +162,7 @@ const diasDelMes = m => { const [y, mm] = m.split('-').map(Number); return new D
 // ---------- Estado ----------
 // Tus cifras NO van en el código (que es público): se cargan una vez desde tu archivo y quedan solo en el teléfono.
 function estadoDesdeArchivo(D){
-  if (D.config && D.movimientos) return D; // copia de seguridad completa
+  if (D.config && D.movimientos) { dividirAylin(D); return D; } // copia de seguridad completa
   if (!D.ingresos || !D.presupuesto || !D.planDePagos) throw new Error('formato');
   return {
     version: 1,
@@ -173,6 +178,17 @@ try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
 // Ajuste pedido: el ahorro arranca el 1 de diciembre de 2026 (solo una vez; luego se cambia en Más).
 // Ajuste pedido el 1 dic 2026: Prepagada Aylin y el ahorro los paga Motos.
 if (E && E.config && !E.migPagosMotos) { const pa = E.config.planDePagos.find(x => x.item === 'Prepagada Aylin'); if (pa) pa.pagaCon = 'Motos'; E.config.ahorroPagaCon = 'Motos'; E.migPagosMotos = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
+// Ajuste pedido el 1 dic 2026: el salario de Aylin llega en dos pagos de 1.500.000, cada uno con sus pagos (como en el Excel).
+function dividirAylin(X){
+  if (!X || !X.config || X.migAylin2) return;
+  const i = X.config.ingresos.findIndex(x => x.fuente === 'Aylin');
+  if (i >= 0) X.config.ingresos.splice(i, 1, { fuente: 'Aylin 1er pago', concepto: 'Salario Aylin (1er pago)', valor: 1500000 }, { fuente: 'Aylin 2do pago', concepto: 'Salario Aylin (2do pago)', valor: 1500000 });
+  const primero = ['Libre inversión Davivienda', 'Compra cartera', 'Seguro carro'];
+  X.config.planDePagos.forEach(p => { if (p.pagaCon === 'Aylin') p.pagaCon = primero.includes(p.item) ? 'Aylin 1er pago' : 'Aylin 2do pago'; });
+  if (X.config.ahorroPagaCon === 'Aylin') X.config.ahorroPagaCon = 'Aylin 2do pago';
+  X.migAylin2 = true;
+}
+if (E && E.config && !E.migAylin2) { dividirAylin(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.config.motos) { E.config.motos = ['TOR92H', 'TOR93H', 'TOR96H']; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 function guardar(){
@@ -262,10 +278,75 @@ function vInicio(){
     <div class="kpi"><small>Saldo disponible</small><b class="${ing - gas - ahM >= 0 ? 'pos' : 'neg'}">${fmt(ing - gas - ahM)}</b></div>
   </div><p class="ayuda" style="margin:8px 0 0">Saldo = ingresos − gastos − ahorro · Presupuesto del hogar usado: ${Math.round(gasH / (presuTotal() || 1) * 100)}%</p><div class="bar"><i class="${estadoPct(gasH / presuTotal())}" style="width:${Math.min(100, gasH / presuTotal() * 100)}%"></i></div>
   <p class="ayuda">Ingresos esperados del mes: ${fmt(ingresoEsperado())} · Presupuesto: ${fmt(presuTotal())}</p></div>`;
+  h += graficosInicio(mes);
   h += `<div class="card"><h2>🐷 Ahorro</h2><div class="kpis"><div class="kpi"><small>Racha</small><b>${A.racha} día${A.racha === 1 ? '' : 's'}</b></div><div class="kpi"><small>Ahorrado total</small><b class="pos">${fmt(A.total)}</b></div></div></div>`;
   h += `<div class="card"><h2>Próximos pagos</h2>${proximos.length ? proximos.map(p => `<div class="row"><div class="l"><div>${esc(p.item)}</div><small>Día ${p.dia} · paga ${esc(p.pagaCon)}</small></div><b>${fmt(p.valor)}</b></div>`).join('') : '<div class="vacio">No hay pagos pendientes con fecha 🎉</div>'}</div>`;
   return h;
 }
+// ---------- Gráficos de Inicio ----------
+function barrasH(filas, conPresupuesto){
+  // Barras horizontales de una sola serie: largo = valor relativo al mayor. Marca vertical = presupuesto.
+  const max = Math.max(1, ...filas.map(f => Math.max(f.v, conPresupuesto ? f.p || 0 : 0)));
+  return filas.map(f => {
+    const pasa = conPresupuesto && f.p && f.v > f.p;
+    return `<div class="hb" role="img" aria-label="${esc(f.n)}: ${fmt(f.v)}${conPresupuesto && f.p ? ' de ' + fmt(f.p) : ''}">
+      <div class="t"><span>${esc(f.n)}${pasa ? ' <span class="pill bad">Excedido</span>' : ''}</span><span><b>${fmt(f.v)}</b>${conPresupuesto && f.p ? ` <small>de ${fmt(f.p)}</small>` : ''}</span></div>
+      <div class="track"><i class="${pasa ? 'bad' : ''}" style="width:${f.v / max * 100}%"></i>${conPresupuesto && f.p ? `<b style="left:${f.p / max * 100}%" title="Presupuesto"></b>` : ''}</div></div>`;
+  }).join('');
+}
+function graficosInicio(m){
+  const M = movsMes(m);
+  // 1) Gastos por categoría vs presupuesto
+  const cats = Object.keys(E.config.presupuesto).map(c => ({ n: c, v: gastado(m, c), p: presuCat(c) }));
+  const gMotos = M.filter(x => x.tipo === 'gasto' && x.motos).reduce((a, x) => a + x.valor, 0);
+  if (gMotos) cats.push({ n: '🏍️ Motos (negocio)', v: gMotos, p: 0 });
+  const filasG = cats.filter(f => f.v || f.p).sort((a, b) => b.v - a.v || b.p - a.p);
+  // 2) Ingresos por fuente
+  const porFuente = {};
+  M.filter(x => x.tipo === 'ingreso').forEach(x => { const k = x.motos ? 'Ganancia motos' : x.cat; porFuente[k] = (porFuente[k] || 0) + x.valor; });
+  const filasI = Object.entries(porFuente).map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v);
+  // 3) Saldo acumulado día a día (ingresos − gastos − ahorro)
+  const esActual = m === mesDe(hoyISO()), n = esActual ? new Date().getDate() : diasDelMes(m);
+  const neto = Array(n + 1).fill(0);
+  M.forEach(x => { const d = Number(x.fecha.slice(8)); if (d <= n) neto[d] += x.tipo === 'ingreso' ? x.valor : -x.valor; });
+  Object.entries(E.ahorro).forEach(([k, v]) => { if (mesDe(k) === m && k >= E.ahorroInicio) { const d = Number(k.slice(8)); if (d <= n) neto[d] -= v; } });
+  const serie = []; let acc = 0; for (let d = 1; d <= n; d++) { acc += neto[d]; serie.push({ d, v: acc }); }
+  let h = `<div class="card"><h2>📊 ¿En qué se va la plata?</h2>${filasG.some(f => f.v) ? barrasH(filasG, true) + '<p class="ayuda" style="margin-top:10px">La rayita marca el presupuesto de cada categoría.</p>' : '<div class="vacio">Aún no hay gastos este mes.</div>'}</div>`;
+  if (filasI.length) h += `<div class="card"><h2>💰 Ingresos por fuente</h2>${barrasH(filasI, false)}</div>`;
+  if (serie.length > 1) h += `<div class="card"><h2>📈 Saldo del mes, día a día</h2>${lineaSaldo(serie, m)}<p class="ayuda">Ingresos − gastos − ahorro, acumulado. Toca la línea para ver cada día.</p></div>`;
+  return h;
+}
+function lineaSaldo(serie, m){
+  const W = 340, H = 150, L = 8, R = 8, T = 14, B = 22;
+  const vals = serie.map(p => p.v), lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), span = hi - lo || 1;
+  const dMax = diasDelMes(m), x = d => L + (d - 1) / (dMax - 1) * (W - L - R), y = v => T + (hi - v) / span * (H - T - B);
+  const pts = serie.map(p => `${x(p.d).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const ult = serie[serie.length - 1], col = ult.v >= 0 ? 'var(--ok)' : 'var(--bad)';
+  const area = `${x(serie[0].d).toFixed(1)},${y(0).toFixed(1)} ${pts} ${x(ult.d).toFixed(1)},${y(0).toFixed(1)}`;
+  const ticks = [1, 10, 20, dMax].map(d => `<text x="${x(d)}" y="${H - 6}" font-size="10" fill="var(--muted)" text-anchor="middle">${d}</text>`).join('');
+  window.__serieSaldo = { serie, x, y, W, MES: m };
+  return `<div class="grafico" id="grafSaldo"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Saldo acumulado: termina en ${fmt(ult.v)}" onpointermove="tipSaldo(event)" onpointerdown="tipSaldo(event)" onpointerleave="ocultarTip()">
+    <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" stroke-width="1"/>
+    <polygon points="${area}" fill="${col}" opacity="0.1"/>
+    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x(ult.d)}" cy="${y(ult.v)}" r="4" fill="${col}" stroke="var(--card)" stroke-width="2"/>
+    <text x="${Math.min(x(ult.d), W - R - 2)}" y="${Math.max(10, y(ult.v) - 9)}" font-size="11" font-weight="700" fill="var(--text)" text-anchor="end">${fmt(ult.v)}</text>
+    ${ticks}<line id="tipLinea" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
+    <circle id="tipPunto" r="4" fill="${col}" stroke="var(--card)" stroke-width="2" style="display:none"/>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/></svg><div class="tip" id="tipSaldo"></div></div>`;
+}
+function tipSaldo(ev){
+  const S = window.__serieSaldo; if (!S) return;
+  const svg = ev.currentTarget, r = svg.getBoundingClientRect(), vx = (ev.clientX - r.left) / r.width * S.W;
+  let best = S.serie[0]; for (const p of S.serie) if (Math.abs(S.x(p.d) - vx) < Math.abs(S.x(best.d) - vx)) best = p;
+  const ln = svg.querySelector('#tipLinea'), pt = svg.querySelector('#tipPunto'), tip = $('#tipSaldo');
+  ln.setAttribute('x1', S.x(best.d)); ln.setAttribute('x2', S.x(best.d)); ln.style.display = '';
+  pt.setAttribute('cx', S.x(best.d)); pt.setAttribute('cy', S.y(best.v)); pt.style.display = '';
+  tip.innerHTML = `${best.d} de ${MESES[Number(S.MES.slice(5)) - 1]}: <b>${fmt(best.v)}</b>`;
+  tip.style.left = Math.max(60, Math.min(r.width - 60, S.x(best.d) / S.W * r.width)) + 'px'; tip.style.top = (S.y(best.v) / 150 * r.height) + 'px'; tip.style.display = 'block';
+}
+function ocultarTip(){ const t = $('#tipSaldo'); if (t) t.style.display = 'none'; const s = $('#grafSaldo svg'); if (s) { s.querySelector('#tipLinea').style.display = 'none'; s.querySelector('#tipPunto').style.display = 'none'; } }
+
 function vMovs(){
   const L = movsMes(mes).slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
   if (!L.length) return '<div class="card"><div class="vacio">Aún no hay movimientos este mes.<br>Toca + para registrar el primero.</div></div>';
@@ -622,7 +703,7 @@ function copiaSeguridad(){ entregarArchivo(new Blob([JSON.stringify(E, null, 1)]
 function restaurar(file){
   if (!file) return;
   const r = new FileReader();
-  r.onload = () => { try { const d = estadoDesdeArchivo(JSON.parse(r.result)); if (E && !confirm('Esto reemplaza los datos actuales por los del archivo. ¿Seguir?')) return; const nuevo = !E; E = d; guardar(); toast('Datos cargados ✓'); arrancar(nuevo); } catch (e) { toast('Ese archivo no tiene el formato de Mis Finanzas', 'bad'); } };
+  r.onload = () => { try { const d = estadoDesdeArchivo(JSON.parse(r.result)); dividirAylin(d); if (E && !confirm('Esto reemplaza los datos actuales por los del archivo. ¿Seguir?')) return; const nuevo = !E; E = d; guardar(); toast('Datos cargados ✓'); arrancar(nuevo); } catch (e) { toast('Ese archivo no tiene el formato de Mis Finanzas', 'bad'); } };
   r.readAsText(file);
 }
 function cargarScript(src){ return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); }); }
@@ -779,7 +860,7 @@ function fusionar(a, b){
   r.ts = { ...ta }; for (const [k, v] of Object.entries(tb)) if (v > (r.ts[k] || 0)) r.ts[k] = v;
   if (gana('config') === 'b') r.config = copia(b.config);
   if (gana('inicio') === 'b') r.ahorroInicio = b.ahorroInicio;
-  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
+  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.migAylin2 = a.migAylin2 || b.migAylin2; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
   const ah = {};
   for (const k of new Set([...Object.keys(a.ahorro || {}), ...Object.keys(b.ahorro || {})])) { const v = elegir('a:' + k, (a.ahorro || {})[k], (b.ahorro || {})[k]); if (v) ah[k] = v; }
   r.ahorro = ah;
