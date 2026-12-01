@@ -58,7 +58,7 @@ main{padding:8px 16px}
 .check{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);background:transparent;flex:none;font-size:15px;color:#fff}
 .check.on{background:var(--ok);border-color:var(--ok)}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{flex:1;border:0;background:none;color:var(--muted);padding:8px 0 6px;font-size:11px}
+nav button{flex:1;min-width:0;border:0;background:none;color:var(--muted);padding:8px 0 6px;font-size:10.5px;white-space:nowrap}
 nav button span{display:block;font-size:20px;line-height:1.2}
 nav button.on{color:var(--brand);font-weight:600}
 .fab{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:6}
@@ -95,9 +95,10 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
 <button class="fab" id="fab" aria-label="Registrar">+</button>
 <nav>
   <button data-v="inicio" class="on"><span>🏠</span>Inicio</button>
-  <button data-v="movs"><span>📋</span>Movimientos</button>
-  <button data-v="presu"><span>📊</span>Presupuesto</button>
+  <button data-v="movs"><span>📋</span>Movim.</button>
+  <button data-v="presu"><span>📊</span>Presup.</button>
   <button data-v="pagos"><span>📅</span>Pagos</button>
+  <button data-v="motos"><span>🏍️</span>Motos</button>
   <button data-v="ahorro"><span>🐷</span>Ahorro</button>
   <button data-v="mas"><span>⚙️</span>Más</button>
 </nav>
@@ -112,6 +113,19 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
   <label>Nota (opcional)</label><input id="rNota" placeholder="Ej: mercado Éxito">
   <button class="btn" id="rGuardar">Guardar</button>
   <button class="btn sec" id="rCancelar">Cancelar</button>
+</div></div>
+
+<div class="modal" id="mMoto"><div class="hoja">
+  <h3>🏍️ Motos</h3>
+  <div class="seg"><button data-t="ingreso" class="on">Ingreso</button><button data-t="gasto">Gasto</button></div>
+  <input class="monto" id="moMonto" inputmode="numeric" placeholder="$ 0" autocomplete="off">
+  <label for="moMoto">Moto</label><select id="moMoto"></select>
+  <label for="moConcepto">Concepto</label><input id="moConcepto" list="dlMoto" autocomplete="off">
+  <datalist id="dlMoto"></datalist>
+  <label for="moFecha">Fecha</label><input type="date" id="moFecha">
+  <label for="moNota">Nota (opcional)</label><input id="moNota" placeholder="Ej: moto de Carlos">
+  <button class="btn" id="moGuardar">Guardar</button>
+  <button class="btn sec" id="moCancelar">Cancelar</button>
 </div></div>
 
 <div class="modal" id="mAhorro"><div class="hoja">
@@ -147,7 +161,7 @@ function estadoDesdeArchivo(D){
   if (!D.ingresos || !D.presupuesto || !D.planDePagos) throw new Error('formato');
   return {
     version: 1,
-    config: { ingresos: D.ingresos, presupuesto: D.presupuesto, planDePagos: D.planDePagos, deudas: D.deudas || [], ahorroDiario: D.ahorroDiarioPropuesto || D.ahorroDiario || 3000 },
+    config: { ingresos: D.ingresos, presupuesto: D.presupuesto, planDePagos: D.planDePagos, deudas: D.deudas || [], motos: D.motos || ['TOR92H', 'TOR93H', 'TOR96H'], ahorroDiario: D.ahorroDiarioPropuesto || D.ahorroDiario || 3000 },
     movimientos: [],
     pagos: {},          // { 'AAAA-MM': { item: idMovimiento } }
     ahorro: {},         // { 'AAAA-MM-DD': valor }
@@ -159,6 +173,7 @@ try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
 // Ajuste pedido: el ahorro arranca el 1 de diciembre de 2026 (solo una vez; luego se cambia en Más).
 // Ajuste pedido el 1 dic 2026: Prepagada Aylin y el ahorro los paga Motos.
 if (E && E.config && !E.migPagosMotos) { const pa = E.config.planDePagos.find(x => x.item === 'Prepagada Aylin'); if (pa) pa.pagaCon = 'Motos'; E.config.ahorroPagaCon = 'Motos'; E.migPagosMotos = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
+if (E && E.config && !E.config.motos) { E.config.motos = ['TOR92H', 'TOR93H', 'TOR96H']; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 function guardar(){
   if (SYNC.user && E) { marcarCambios(); SYNC.prev = copia(E); }
@@ -214,9 +229,9 @@ async function notificar(titulo, cuerpo){
 function render(){
   $('#mesTxt').textContent = nombreMes(mes);
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (vista === 'editar' ? 'mas' : vista)));
-  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más', editar: 'Categorías' };
+  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más', editar: 'Categorías', motos: 'Motos' };
   $('#titulo').textContent = T[vista];
-  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas, editar: vEditar })[vista]();
+  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas, editar: vEditar, motos: vMotos })[vista]();
   if (render.ult !== vista) window.scrollTo(0, 0);
   render.ult = vista;
 }
@@ -228,6 +243,7 @@ $('#mesSig').onclick = () => cambiarMes(1);
 // ---------- Vistas ----------
 function vInicio(){
   const ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto'), A = ahorroResumen();
+  const gasH = movsMes(mes).filter(x => x.tipo === 'gasto' && !x.motos).reduce((a, x) => a + x.valor, 0); // gastos del hogar (sin los del negocio de motos)
   const alertas = Object.keys(E.config.presupuesto).map(c => ({ c, g: gastado(mes, c), p: presuCat(c) })).filter(x => x.p && x.g / x.p >= 0.8 && x.g !== x.p);
   const hoyDia = new Date().getDate(), esMesActual = mes === mesDe(hoyISO());
   const pend = E.config.planDePagos.filter(p => p.dia && !(E.pagos[mes] || {})[p.item]);
@@ -244,7 +260,7 @@ function vInicio(){
     <div class="kpi"><small>Gastos</small><b class="neg">${fmt(gas)}</b></div>
     <div class="kpi"><small>Ahorrado este mes</small><b>${fmt(ahM)}</b></div>
     <div class="kpi"><small>Saldo disponible</small><b class="${ing - gas - ahM >= 0 ? 'pos' : 'neg'}">${fmt(ing - gas - ahM)}</b></div>
-  </div><p class="ayuda" style="margin:8px 0 0">Saldo = ingresos − gastos − ahorro · Presupuesto usado: ${Math.round(gas / (presuTotal() || 1) * 100)}%</p><div class="bar"><i class="${estadoPct(gas / presuTotal())}" style="width:${Math.min(100, gas / presuTotal() * 100)}%"></i></div>
+  </div><p class="ayuda" style="margin:8px 0 0">Saldo = ingresos − gastos − ahorro · Presupuesto del hogar usado: ${Math.round(gasH / (presuTotal() || 1) * 100)}%</p><div class="bar"><i class="${estadoPct(gasH / presuTotal())}" style="width:${Math.min(100, gasH / presuTotal() * 100)}%"></i></div>
   <p class="ayuda">Ingresos esperados del mes: ${fmt(ingresoEsperado())} · Presupuesto: ${fmt(presuTotal())}</p></div>`;
   h += `<div class="card"><h2>🐷 Ahorro</h2><div class="kpis"><div class="kpi"><small>Racha</small><b>${A.racha} día${A.racha === 1 ? '' : 's'}</b></div><div class="kpi"><small>Ahorrado total</small><b class="pos">${fmt(A.total)}</b></div></div></div>`;
   h += `<div class="card"><h2>Próximos pagos</h2>${proximos.length ? proximos.map(p => `<div class="row"><div class="l"><div>${esc(p.item)}</div><small>Día ${p.dia} · paga ${esc(p.pagaCon)}</small></div><b>${fmt(p.valor)}</b></div>`).join('') : '<div class="vacio">No hay pagos pendientes con fecha 🎉</div>'}</div>`;
@@ -256,7 +272,7 @@ function vMovs(){
   let h = '<div class="card">', dia = '';
   for (const x of L) {
     if (x.fecha !== dia) { dia = x.fecha; h += `<h2 style="margin-top:8px">${Number(dia.slice(8))} de ${MESES[Number(dia.slice(5, 7)) - 1]}</h2>`; }
-    h += `<div class="row"><div class="l"><div>${esc(x.tipo === 'gasto' ? x.sub : x.cat)}</div><small>${esc(x.tipo === 'gasto' ? x.cat : 'Ingreso')}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
+    h += `<div class="row"><div class="l"><div>${x.motos ? '🏍️ ' : ''}${esc(x.motos ? x.sub : x.tipo === 'gasto' ? x.sub : x.cat)}</div><small>${esc(x.tipo === 'gasto' ? x.cat : 'Ingreso')}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
       <div style="display:flex;align-items:center;gap:4px"><b class="${x.tipo === 'gasto' ? 'neg' : 'pos'}">${x.tipo === 'gasto' ? '−' : '+'}${fmt(x.valor)}</b><button class="borrar" onclick="borrarMov(${x.id})" aria-label="Borrar">🗑</button></div></div>`;
   }
   return h + '</div>';
@@ -355,11 +371,15 @@ function vEditar(){
       <input class="nConceptoValor" inputmode="numeric" placeholder="$ presupuesto" style="flex:1.3" oninput="this.value=soloDigitos(this.value)?'$ '+soloDigitos(this.value).toLocaleString('es-CO'):''">
       <button class="btn" style="width:auto;margin:0;padding:0 14px" onclick="agregarConcepto(this)">+</button></div></div>`;
   }
+  h += `<div class="card"><h2>🏍️ Motos</h2>${listaMotos().map((pl, n) => `<div class="row"><div>${esc(pl)}</div><button class="borrar" onclick="borrarMoto(${n})" aria-label="Borrar">🗑</button></div>`).join('')}
+    <div style="display:flex;gap:6px;margin-top:8px"><input id="nMoto" placeholder="Placa, ej: ABC12D" autocapitalize="characters" style="flex:1"><button class="btn" style="width:auto;margin:0;padding:0 14px" onclick="agregarMoto()">+</button></div></div>`;
   h += `<div class="card"><h2>➕ Nueva categoría de gasto</h2><input id="nCat" placeholder="Ej: Educación, Mascotas, Salud">
     <button class="btn" onclick="agregarCategoria()">Crear categoría</button>
     <p class="ayuda">Después de crearla, agrégale conceptos con su presupuesto.</p></div>`;
   return h;
 }
+function agregarMoto(){ const pl = $('#nMoto').value.trim().toUpperCase(); if (!pl) return toast('Escribe la placa', 'warn'); E.config.motos = listaMotos(); if (E.config.motos.includes(pl)) return toast('Esa moto ya existe', 'warn'); E.config.motos.push(pl); guardar(); toast('Moto agregada ✓'); render(); }
+function borrarMoto(n){ if (!confirm('¿Quitar la moto ' + E.config.motos[n] + '? Sus registros se conservan.')) return; E.config.motos.splice(n, 1); guardar(); render(); }
 function editarIngreso(n, v){ E.config.ingresos[n].valor = soloDigitos(v); guardar(); toast('Guardado ✓'); render(); }
 function borrarIngreso(n){ if (!confirm('¿Borrar la fuente "' + E.config.ingresos[n].concepto + '"? Los ingresos ya registrados se conservan.')) return; E.config.ingresos.splice(n, 1); guardar(); render(); }
 function agregarIngreso(){
@@ -385,6 +405,66 @@ function borrarCategoria(c){
   if (!confirm('¿Borrar la categoría "' + c + '" y todos sus conceptos? Los gastos ya registrados se conservan.')) return;
   delete E.config.presupuesto[c]; guardar(); render();
 }
+// ---------- Motos (negocio con ingresos diarios) ----------
+const fuenteMotos = () => E.config.ingresos.find(i => /moto/i.test(i.concepto + ' ' + i.fuente)) || { concepto: 'Ganancia motos', fuente: 'Motos', valor: 0 };
+const movsMotos = m => movsMes(m).filter(x => x.motos);
+const listaMotos = () => E.config.motos || [];
+const GENERAL = 'General';
+const CONCEPTOS_MOTO = { ingreso: ['Producido del día', 'Alquiler', 'Venta'], gasto: ['Gasolina', 'Repuestos', 'Mantenimiento', 'Lavado', 'SOAT', 'Multas', 'Pago conductor'] };
+function vMotos(){
+  const L = movsMotos(mes), suma = t => L.filter(x => x.tipo === t).reduce((a, x) => a + x.valor, 0);
+  const ing = suma('ingreso'), gas = suma('gasto'), neto = ing - gas, meta = fuenteMotos().valor;
+  const esActual = mes === mesDe(hoyISO()), dias = esActual ? new Date().getDate() : diasDelMes(mes);
+  const hoy = hoyISO(), Lh = L.filter(x => x.fecha === hoy), ih = Lh.filter(x => x.tipo === 'ingreso').reduce((a, x) => a + x.valor, 0), gh = Lh.filter(x => x.tipo === 'gasto').reduce((a, x) => a + x.valor, 0);
+  const pagosMotos = planConAhorro(mes).filter(p => p.pagaCon === 'Motos').reduce((a, p) => a + p.valor, 0);
+  let h = '';
+  if (esActual) h += `<div class="card"><h2>Hoy</h2><div class="kpis"><div class="kpi"><small>Ingresos</small><b class="pos">${fmt(ih)}</b></div><div class="kpi"><small>Gastos</small><b class="neg">${fmt(gh)}</b></div></div>
+    <div style="display:flex;gap:8px"><button class="btn" onclick="abrirMoto('ingreso')">+ Ingreso</button><button class="btn sec" onclick="abrirMoto('gasto')">− Gasto</button></div></div>`;
+  h += `<div class="card"><h2>${nombreMes(mes)}</h2><div class="kpis">
+    <div class="kpi"><small>Ingresos</small><b class="pos">${fmt(ing)}</b></div><div class="kpi"><small>Gastos</small><b class="neg">${fmt(gas)}</b></div>
+    <div class="kpi"><small>Ganancia neta</small><b class="${neto >= 0 ? 'pos' : 'neg'}">${fmt(neto)}</b></div><div class="kpi"><small>Promedio por día</small><b>${fmt(neto / (dias || 1))}</b></div></div>
+    ${meta ? `<p class="ayuda" style="margin:10px 0 0">Meta del mes: ${fmt(meta)} · llevas ${Math.round(neto / meta * 100)}%</p><div class="bar"><i class="${neto >= meta ? 'ok' : 'warn'}" style="width:${Math.max(0, Math.min(100, neto / meta * 100))}%"></i></div>` : ''}
+    <p class="ayuda">Pagos que cubre Motos este mes: ${fmt(pagosMotos)}. ${neto >= pagosMotos ? '<span class="pos">Ya alcanzan ✓</span>' : `Faltan <b class="neg">${fmt(pagosMotos - neto)}</b>.`}</p>
+    <p class="ayuda">Todo lo que registres aquí suma o resta en el saldo general.</p></div>`;
+  const grupos = listaMotos().concat(L.some(x => !listaMotos().includes(x.moto)) ? [GENERAL] : []);
+  h += `<div class="card"><h2>Por moto</h2>${grupos.map(pl => {
+    const Lp = L.filter(x => (listaMotos().includes(x.moto) ? x.moto : GENERAL) === pl), i = Lp.filter(x => x.tipo === 'ingreso').reduce((a, x) => a + x.valor, 0), g = Lp.filter(x => x.tipo === 'gasto').reduce((a, x) => a + x.valor, 0);
+    return `<div class="row"><div class="l"><div><b>${pl === GENERAL ? 'General (todas)' : '🏍️ ' + esc(pl)}</b></div><small>Ingresos ${fmt(i)} · Gastos ${fmt(g)}</small></div><b class="${i - g >= 0 ? 'pos' : 'neg'}">${fmt(i - g)}</b></div>`;
+  }).join('')}</div>`;
+  if (!L.length) return h + '<div class="card"><div class="vacio">Aún no hay movimientos de motos este mes.</div></div>';
+  h += '<div class="card"><h2>Movimientos de motos</h2>'; let dia = '';
+  for (const x of L.slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id)) {
+    if (x.fecha !== dia) { dia = x.fecha; const tot = L.filter(y => y.fecha === dia).reduce((a, y) => a + (y.tipo === 'ingreso' ? y.valor : -y.valor), 0); h += `<h2 style="margin-top:10px;display:flex;justify-content:space-between"><span>${Number(dia.slice(8))} de ${MESES[Number(dia.slice(5, 7)) - 1]}</span><span class="${tot >= 0 ? 'pos' : 'neg'}">${fmt(tot)}</span></h2>`; }
+    h += `<div class="row"><div class="l"><div>${esc(x.sub)}</div><small>${esc(x.moto || GENERAL)} · ${x.tipo === 'gasto' ? 'Gasto' : 'Ingreso'}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
+      <div style="display:flex;align-items:center;gap:4px"><b class="${x.tipo === 'gasto' ? 'neg' : 'pos'}">${x.tipo === 'gasto' ? '−' : '+'}${fmt(x.valor)}</b><button class="borrar" onclick="borrarMov(${x.id})" aria-label="Borrar">🗑</button></div></div>`;
+  }
+  return h + '</div>';
+}
+let tipoMoto = 'ingreso';
+function setTipoMoto(t){
+  tipoMoto = t; document.querySelectorAll('#mMoto .seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  const usados = E.movimientos.filter(x => x.motos && x.tipo === t).map(x => x.sub);
+  $('#dlMoto').innerHTML = [...new Set(CONCEPTOS_MOTO[t].concat(usados))].map(c => `<option value="${esc(c)}">`).join('');
+  $('#moConcepto').value = t === 'ingreso' ? 'Producido del día' : ''; $('#moConcepto').placeholder = t === 'ingreso' ? 'Ej: Producido del día' : 'Ej: Repuestos, Gasolina';
+}
+function abrirMoto(t){
+  const ant = $('#moMoto').value;
+  $('#moMoto').innerHTML = listaMotos().map(pl => `<option>${esc(pl)}</option>`).join('') + `<option value="${GENERAL}">General (todas)</option>`;
+  if (ant) $('#moMoto').value = ant;
+  setTipoMoto(t); $('#moMonto').value = ''; $('#moNota').value = ''; $('#moFecha').value = mes === mesDe(hoyISO()) ? hoyISO() : mes + '-01';
+  $('#mMoto').classList.add('on'); setTimeout(() => $('#moMonto').focus(), 50);
+}
+document.querySelectorAll('#mMoto .seg button').forEach(b => b.onclick = () => setTipoMoto(b.dataset.t));
+formatearInput($('#moMonto'));
+$('#moCancelar').onclick = () => $('#mMoto').classList.remove('on');
+$('#mMoto').onclick = e => { if (e.target.id === 'mMoto') $('#mMoto').classList.remove('on'); };
+$('#moGuardar').onclick = () => {
+  const valor = soloDigitos($('#moMonto').value), concepto = $('#moConcepto').value.trim() || (tipoMoto === 'ingreso' ? 'Producido del día' : 'Gasto de motos');
+  if (!valor) return toast('Escribe el valor', 'warn');
+  agregarMov({ tipo: tipoMoto, cat: tipoMoto === 'ingreso' ? fuenteMotos().concepto : 'Motos', sub: concepto, valor, fecha: $('#moFecha').value || hoyISO(), nota: $('#moNota').value.trim(), motos: true, moto: $('#moMoto').value || GENERAL });
+  $('#mMoto').classList.remove('on'); render();
+};
+
 function vMas(){
   return `<div class="card"><h2>Excel con dashboard</h2><p class="ayuda" style="margin-top:0">Descarga ${nombreMes(mes)} en Excel: dashboard, movimientos, presupuesto, plan de pagos, deudas y ahorro.</p>
     <button class="btn" onclick="exportarExcel()">📊 Exportar a Excel</button></div>
@@ -421,7 +501,7 @@ function abrirRegistro(){
 function setTipo(t){ tipoReg = t; document.querySelectorAll('#mReg .seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $('#rCatsBox').style.display = t === 'gasto' ? '' : 'none'; $('#rFuenteBox').style.display = t === 'ingreso' ? '' : 'none'; }
 document.querySelectorAll('#mReg .seg button').forEach(b => b.onclick = () => setTipo(b.dataset.t));
 $('#rCat').onchange = llenarSubs;
-$('#fab').onclick = () => { setTipo('gasto'); abrirRegistro(); };
+$('#fab').onclick = () => { if (vista === 'motos') return abrirMoto('ingreso'); setTipo('gasto'); abrirRegistro(); };
 $('#rCancelar').onclick = () => $('#mReg').classList.remove('on');
 $('#mReg').onclick = e => { if (e.target.id === 'mReg') $('#mReg').classList.remove('on'); };
 $('#rGuardar').onclick = () => {
@@ -437,7 +517,8 @@ $('#rGuardar').onclick = () => {
 function agregarMov(m){
   m.id = Date.now() + Math.floor(Math.random() * 1000);
   E.movimientos.push(m); guardar();
-  if (m.tipo === 'gasto') revisarPresupuesto(mesDe(m.fecha), m.cat, m.sub); else toast('Ingreso guardado ✓');
+  if (m.motos) toast(m.tipo === 'gasto' ? 'Gasto de motos guardado ✓' : 'Ingreso de motos guardado ✓');
+  else if (m.tipo === 'gasto') revisarPresupuesto(mesDe(m.fecha), m.cat, m.sub); else toast('Ingreso guardado ✓');
   return m.id;
 }
 function revisarPresupuesto(m, c, s){
@@ -564,7 +645,7 @@ async function exportarExcel(){
     const wm = wb.addWorksheet('Movimientos');
     titulo(wm, 'Movimientos · ' + nombreMes(mes));
     wm.addRow([]); wm.addRow(['Fecha', 'Tipo', 'Categoría', 'Concepto', 'Valor', 'Nota']); cab(wm, 3);
-    M.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(x => { const [y, mm, d] = x.fecha.split('-').map(Number); wm.addRow([new Date(Date.UTC(y, mm - 1, d)), x.tipo === 'gasto' ? 'Gasto' : 'Ingreso', x.tipo === 'gasto' ? x.cat : 'Ingreso', x.tipo === 'gasto' ? x.sub : x.cat, x.valor, x.nota || '']); });
+    M.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(x => { const [y, mm, d] = x.fecha.split('-').map(Number); wm.addRow([new Date(Date.UTC(y, mm - 1, d)), x.tipo === 'gasto' ? 'Gasto' : 'Ingreso', x.tipo === 'gasto' ? x.cat : 'Ingreso', x.tipo === 'gasto' || x.motos ? x.sub : x.cat, x.valor, (x.motos ? '[' + (x.moto || GENERAL) + '] ' : '') + (x.nota || '')]); });
     wm.getColumn(1).numFmt = 'dd/mm/yyyy'; wm.getColumn(5).numFmt = COP;
     [12, 10, 16, 26, 14, 28].forEach((w, i) => wm.getColumn(i + 1).width = w);
     const ultMov = Math.max(4, 3 + M.length);
@@ -597,8 +678,11 @@ async function exportarExcel(){
     });
     dash.getCell('A6').value = `Racha de ahorro: ${A.racha} días · Ahorrado en total: ${fmt(A.total)}${A.deuda ? ' · Deuda de ahorro: ' + fmt(A.deuda) : ''}`;
     dash.getCell('A6').font = { italic: true };
+    { const LM = movsMotos(mes), mi = LM.filter(x => x.tipo === 'ingreso').reduce((a, x) => a + x.valor, 0), mg = LM.filter(x => x.tipo === 'gasto').reduce((a, x) => a + x.valor, 0);
+      dash.getCell('A7').value = `🏍️ Motos: ingresos ${fmt(mi)} · gastos ${fmt(mg)} · ganancia neta ${fmt(mi - mg)} (meta ${fmt(fuenteMotos().valor)})`; dash.getCell('A7').font = { italic: true };
+      dash.getCell('A8').value = listaMotos().map(pl => { const Lp = LM.filter(x => x.moto === pl); return `${pl}: ${fmt(Lp.reduce((a, x) => a + (x.tipo === 'ingreso' ? x.valor : -x.valor), 0))}`; }).join(' · '); dash.getCell('A8').font = { italic: true }; }
 
-    let r = 8;
+    let r = 10;
     dash.getCell(r, 1).value = 'Presupuesto por categoría'; dash.getCell(r, 1).font = { bold: true, size: 13 }; r++;
     dash.getRow(r).values = ['Categoría', 'Presupuesto', 'Gastado', 'Disponible', '% usado', 'Estado']; cab(dash, r); const iniCat = r + 1; r++;
     for (const c of Object.keys(E.config.presupuesto)) {
