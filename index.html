@@ -167,7 +167,8 @@ const movsMes = m => E.movimientos.filter(x => mesDe(x.fecha) === m);
 const gastado = (m, c, s) => movsMes(m).filter(x => x.tipo === 'gasto' && x.cat === c && (s === undefined || x.sub === s)).reduce((a, x) => a + x.valor, 0);
 const totalTipo = (m, t) => movsMes(m).filter(x => x.tipo === t).reduce((a, x) => a + x.valor, 0);
 const ingresoEsperado = () => E.config.ingresos.reduce((a, x) => a + x.valor, 0);
-function estadoPct(p){ return p >= 1 ? 'bad' : p >= 0.8 ? 'warn' : 'ok'; }
+// Exactamente el 100% = completado (bien). Solo es alerta cuando se supera el presupuesto.
+function estadoPct(p){ return p > 1 ? 'bad' : p >= 1 ? 'ok' : p >= 0.8 ? 'warn' : 'ok'; }
 function ahorroResumen(){
   const hoy = hoyISO();
   let racha = 0;
@@ -217,7 +218,7 @@ $('#mesSig').onclick = () => cambiarMes(1);
 // ---------- Vistas ----------
 function vInicio(){
   const ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto'), A = ahorroResumen();
-  const alertas = Object.keys(E.config.presupuesto).map(c => ({ c, g: gastado(mes, c), p: presuCat(c) })).filter(x => x.p && x.g / x.p >= 0.8);
+  const alertas = Object.keys(E.config.presupuesto).map(c => ({ c, g: gastado(mes, c), p: presuCat(c) })).filter(x => x.p && x.g / x.p >= 0.8 && x.g !== x.p);
   const hoyDia = new Date().getDate(), esMesActual = mes === mesDe(hoyISO());
   const pend = E.config.planDePagos.filter(p => p.dia && !(E.pagos[mes] || {})[p.item]);
   const proximos = pend.filter(p => !esMesActual || p.dia >= hoyDia).sort((a, b) => a.dia - b.dia).slice(0, 4);
@@ -226,7 +227,7 @@ function vInicio(){
   if (esMesActual && !A.hoyListo) h += `<div class="alerta warn">🐷 Aún no apartas el ahorro de hoy (${fmt(E.config.ahorroDiario)}). <a href="#" onclick="abrirAhorro();return false">Registrarlo</a></div>`;
   if (A.deuda) h += `<div class="alerta bad">Debes ${fmt(A.deuda)} de ahorro (${A.faltan} día${A.faltan > 1 ? 's' : ''} sin ahorrar). Ponte al día en la pestaña Ahorro.</div>`;
   if (vencidos.length) h += `<div class="alerta bad" onclick="vista='pagos';render()">⚠️ ${vencidos.length === 1 ? 'Tienes 1 pago vencido' : `Tienes ${vencidos.length} pagos vencidos`} sin marcar (${fmt(vencidos.reduce((a, p) => a + p.valor, 0))}): ${vencidos.slice(0, 3).map(p => esc(p.item)).join(', ')}${vencidos.length > 3 ? ' y ' + (vencidos.length - 3) + ' más' : ''}. Toca para revisarlos.</div>`;
-  alertas.forEach(a => h += `<div class="alerta ${estadoPct(a.g / a.p)}">${a.g >= a.p ? '🚨 Te pasaste' : '⚠️ Vas en ' + Math.round(a.g / a.p * 100) + '%'} del presupuesto de ${esc(a.c)}: ${fmt(a.g)} de ${fmt(a.p)}.</div>`);
+  alertas.forEach(a => h += `<div class="alerta ${estadoPct(a.g / a.p)}">${a.g > a.p ? '🚨 Te pasaste' : '⚠️ Vas en ' + Math.round(a.g / a.p * 100) + '%'} del presupuesto de ${esc(a.c)}: ${fmt(a.g)} de ${fmt(a.p)}.</div>`);
   h += `<div class="card"><h2>Resumen de ${nombreMes(mes)}</h2><div class="kpis">
     <div class="kpi"><small>Ingresos</small><b class="pos">${fmt(ing)}</b></div>
     <div class="kpi"><small>Gastos</small><b class="neg">${fmt(gas)}</b></div>
@@ -257,7 +258,7 @@ function vPresu(){
       <div class="bar"><i class="${st}" style="width:${Math.min(100, pct * 100)}%"></i></div>`;
     for (const [s, v] of Object.entries(E.config.presupuesto[c])) {
       const gs = gastado(mes, c, s);
-      h += `<div class="row"><div class="l"><div>${esc(s)}</div><small>${fmt(gs)} de ${fmt(v)}</small></div>${gs > v ? '<span class="pill bad">Excedido</span>' : gs >= v * 0.8 && gs ? '<span class="pill warn">Casi</span>' : ''}</div>`;
+      h += `<div class="row"><div class="l"><div>${esc(s)}</div><small>${fmt(gs)} de ${fmt(v)}</small></div>${gs > v ? '<span class="pill bad">Excedido</span>' : gs === v && gs ? '<span class="pill ok">✓ Completado</span>' : gs >= v * 0.8 && gs ? '<span class="pill warn">Casi</span>' : ''}</div>`;
     }
     h += '</div>';
   }
@@ -298,14 +299,14 @@ function vAhorro(){
   for (let d = 1; d <= n; d++) {
     const iso = `${m}-${pad(d)}`;
     const cls = E.ahorro[iso] ? 'si' : (iso < hoy && iso >= E.ahorroInicio ? 'no' : '');
-    cal += `<div class="${cls} ${iso === hoy ? 'hoy' : ''}">${d}</div>`;
+    cal += `<div class="${cls} ${iso === hoy ? 'hoy' : ''}" ${iso <= hoy ? `onclick="tocarDiaAhorro('${iso}')" style="cursor:pointer"` : ''}>${d}</div>`;
   }
   let h = `<div class="card" style="text-align:center"><h2>Racha actual</h2><div class="grande">🔥 ${A.racha}</div><div class="centro">día${A.racha === 1 ? '' : 's'} seguidos ahorrando ${fmt(E.config.ahorroDiario)}</div>
-    ${A.hoyListo ? '<p class="pos" style="font-weight:600">✓ Ahorro de hoy listo</p>' : '<button class="btn" onclick="abrirAhorro()">Registrar el ahorro de hoy</button>'}</div>`;
+    ${E.ahorro[hoy] ? `<p class="pos" style="font-weight:600">✓ Ahorro de hoy listo</p><button class="btn peligro" onclick="tocarDiaAhorro('${hoy}')">Quitar el ahorro de hoy</button>` : A.hoyListo ? '<p class="ayuda">El ahorro empieza el ' + Number(E.ahorroInicio.slice(8)) + ' de ' + MESES[Number(E.ahorroInicio.slice(5, 7)) - 1] + '.</p>' : '<button class="btn" onclick="abrirAhorro()">Registrar el ahorro de hoy</button>'}</div>`;
   if (A.deuda) h += `<div class="card"><h2>Deuda de ahorro</h2><p style="margin:0">Tienes <b class="neg">${A.faltan} día${A.faltan > 1 ? 's' : ''}</b> sin ahorrar. Debes apartar <b class="neg">${fmt(A.deuda)}</b> para ponerte al día. Esta deuda no se borra sola.</p>
     <button class="btn" onclick="ponerseAlDia()">Ya aparté ${fmt(A.deuda)}, ponerme al día</button></div>`;
   h += `<div class="card"><h2>Ahorrado en total</h2><div class="grande pos">${fmt(A.total)}</div><div class="centro">Este mes: ${fmt(Object.entries(E.ahorro).filter(([k]) => mesDe(k) === m).reduce((a, [, v]) => a + v, 0))}</div></div>`;
-  h += `<div class="card"><h2>${nombreMes(m)}</h2><div class="dias">${cal}</div><p class="ayuda">Verde: ahorraste. Rojo: no ahorraste.</p></div>`;
+  h += `<div class="card"><h2>${nombreMes(m)}</h2><div class="dias">${cal}</div><p class="ayuda">Verde: ahorraste. Rojo: no ahorraste. Toca un día para quitar o agregar su ahorro.</p></div>`;
   return h;
 }
 function vEditar(){
@@ -418,6 +419,8 @@ function revisarPresupuesto(m, c, s){
   const p = presuCat(c), g = gastado(m, c), ps = E.config.presupuesto[c][s] || 0, gs = gastado(m, c, s);
   if (p && g > p) { const t = `Te pasaste del presupuesto de ${c} por ${fmt(g - p)}`; toast('🚨 ' + t, 'bad'); notificar('🚨 Presupuesto excedido', t); }
   else if (ps && gs > ps) { const t = `${s} ya va en ${fmt(gs)} de ${fmt(ps)}`; toast('⚠️ ' + t, 'warn'); notificar('⚠️ ' + s, t); }
+  else if (p && g === p) { toast(`✓ Completaste el presupuesto de ${c}`); }
+  else if (ps && gs === ps) { toast(`✓ ${s} completado`); }
   else if (p && g >= p * 0.8) { const t = `Ya usaste el ${Math.round(g / p * 100)}% de ${c}`; toast('⚠️ ' + t, 'warn'); notificar('⚠️ Cuidado con ' + c, t); }
   else toast('Gasto guardado ✓');
 }
@@ -475,6 +478,18 @@ function abrirAhorro(){
 }
 $('#aSi').onclick = () => { E.ahorro[hoyISO()] = E.config.ahorroDiario; guardar(); $('#mAhorro').classList.remove('on'); toast('🐷 ¡Ahorro registrado! Racha: ' + ahorroResumen().racha); render(); };
 $('#aLuego').onclick = () => { $('#mAhorro').classList.remove('on'); toast('Te queda pendiente el ahorro de hoy', 'warn'); render(); };
+function tocarDiaAhorro(iso){
+  const txt = `${Number(iso.slice(8))} de ${MESES[Number(iso.slice(5, 7)) - 1]}`;
+  if (E.ahorro[iso]) {
+    if (!confirm(`¿Quitar el ahorro del ${txt} (${fmt(E.ahorro[iso])})?`)) return;
+    delete E.ahorro[iso]; guardar(); toast('Ahorro del ' + txt + ' quitado', 'warn');
+  } else {
+    if (iso < E.ahorroInicio) return toast('Ese día es antes de que empezara tu ahorro', 'warn');
+    if (!confirm(`¿Registrar ${fmt(E.config.ahorroDiario)} de ahorro el ${txt}?`)) return;
+    E.ahorro[iso] = E.config.ahorroDiario; guardar(); toast('🐷 Ahorro del ' + txt + ' registrado');
+  }
+  render();
+}
 function ponerseAlDia(){
   const hoy = hoyISO(), f = new Date(E.ahorroInicio + 'T12:00');
   while (true) { const iso = `${f.getFullYear()}-${pad(f.getMonth()+1)}-${pad(f.getDate())}`; if (iso >= hoy) break; if (!E.ahorro[iso]) E.ahorro[iso] = E.config.ahorroDiario; f.setDate(f.getDate() + 1); }
@@ -562,7 +577,7 @@ async function exportarExcel(){
     dash.getRow(r).values = ['Categoría', 'Presupuesto', 'Gastado', 'Disponible', '% usado', 'Estado']; cab(dash, r); const iniCat = r + 1; r++;
     for (const c of Object.keys(E.config.presupuesto)) {
       const p = presuCat(c), g = gastado(mes, c);
-      dash.getRow(r).values = [c, { formula: `SUMIFS(Presupuesto!$C$4:$C$${ultP},Presupuesto!$A$4:$A$${ultP},A${r})`, result: p }, { formula: `SUMIFS(Presupuesto!$D$4:$D$${ultP},Presupuesto!$A$4:$A$${ultP},A${r})`, result: g }, { formula: `B${r}-C${r}`, result: p - g }, { formula: `IF(B${r}=0,0,C${r}/B${r})`, result: p ? g / p : 0 }, { formula: `IF(E${r}>1,"Excedido",IF(E${r}>=0.8,"Cuidado","Bien"))`, result: g > p ? 'Excedido' : g >= p * 0.8 ? 'Cuidado' : 'Bien' }];
+      dash.getRow(r).values = [c, { formula: `SUMIFS(Presupuesto!$C$4:$C$${ultP},Presupuesto!$A$4:$A$${ultP},A${r})`, result: p }, { formula: `SUMIFS(Presupuesto!$D$4:$D$${ultP},Presupuesto!$A$4:$A$${ultP},A${r})`, result: g }, { formula: `B${r}-C${r}`, result: p - g }, { formula: `IF(B${r}=0,0,C${r}/B${r})`, result: p ? g / p : 0 }, { formula: `IF(E${r}>1,"Excedido",IF(E${r}=1,"Completado",IF(E${r}>=0.8,"Cuidado","Bien")))`, result: g > p ? 'Excedido' : g === p && p ? 'Completado' : g >= p * 0.8 ? 'Cuidado' : 'Bien' }];
       r++;
     }
     const finCat = r - 1;
@@ -573,6 +588,7 @@ async function exportarExcel(){
     dash.addConditionalFormatting({ ref: `F${iniCat}:F${finCat}`, rules: [
       { type: 'containsText', operator: 'containsText', text: 'Excedido', style: { font: { color: { argb: 'FFB91C1C' }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFEE2E2' } } } },
       { type: 'containsText', operator: 'containsText', text: 'Cuidado', style: { font: { color: { argb: 'FFB45309' }, bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFEF3C7' } } } },
+      { type: 'containsText', operator: 'containsText', text: 'Completado', style: { font: { color: { argb: 'FF15803D' }, bold: true } } },
       { type: 'containsText', operator: 'containsText', text: 'Bien', style: { font: { color: { argb: 'FF15803D' } } } }] });
 
     r += 1;
