@@ -109,7 +109,7 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
 </nav>
 
 <div class="modal" id="mReg"><div class="hoja">
-  <h3>Registrar</h3>
+  <h3 id="rTitulo">Registrar</h3>
   <div class="seg"><button data-t="gasto" class="on">Gasto</button><button data-t="ingreso">Ingreso</button></div>
   <input class="monto" id="rMonto" inputmode="numeric" placeholder="$ 0" autocomplete="off">
   <div id="rCatsBox"><label>Categoría</label><select id="rCat"></select><label>Concepto</label><select id="rSub"></select></div>
@@ -121,7 +121,7 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
 </div></div>
 
 <div class="modal" id="mMoto"><div class="hoja">
-  <h3>🏍️ Motos</h3>
+  <h3 id="moTitulo">🏍️ Motos</h3>
   <div class="seg"><button data-t="ingreso" class="on">Ingreso</button><button data-t="gasto">Gasto</button></div>
   <input class="monto" id="moMonto" inputmode="numeric" placeholder="$ 0" autocomplete="off">
   <label for="moMoto">Moto</label><select id="moMoto"></select>
@@ -354,7 +354,7 @@ function vMovs(){
   for (const x of L) {
     if (x.fecha !== dia) { dia = x.fecha; h += `<h2 style="margin-top:8px">${Number(dia.slice(8))} de ${MESES[Number(dia.slice(5, 7)) - 1]}</h2>`; }
     h += `<div class="row"><div class="l"><div>${x.motos ? '🏍️ ' : ''}${esc(x.motos ? x.sub : x.tipo === 'gasto' ? x.sub : x.cat)}</div><small>${esc(x.tipo === 'gasto' ? x.cat : 'Ingreso')}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
-      <div style="display:flex;align-items:center;gap:4px"><b class="${x.tipo === 'gasto' ? 'neg' : 'pos'}">${x.tipo === 'gasto' ? '−' : '+'}${fmt(x.valor)}</b><button class="borrar" onclick="borrarMov(${x.id})" aria-label="Borrar">🗑</button></div></div>`;
+      <div style="display:flex;align-items:center;gap:4px"><b class="${x.tipo === 'gasto' ? 'neg' : 'pos'}">${x.tipo === 'gasto' ? '−' : '+'}${fmt(x.valor)}</b><button class="borrar" onclick="editarMov(${x.id})" aria-label="Editar">✏️</button><button class="borrar" onclick="borrarMov(${x.id})" aria-label="Borrar">🗑</button></div></div>`;
   }
   return h + '</div>';
 }
@@ -517,7 +517,7 @@ function vMotos(){
   for (const x of L.slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id)) {
     if (x.fecha !== dia) { dia = x.fecha; const tot = L.filter(y => y.fecha === dia).reduce((a, y) => a + (y.tipo === 'ingreso' ? y.valor : -y.valor), 0); h += `<h2 style="margin-top:10px;display:flex;justify-content:space-between"><span>${Number(dia.slice(8))} de ${MESES[Number(dia.slice(5, 7)) - 1]}</span><span class="${tot >= 0 ? 'pos' : 'neg'}">${fmt(tot)}</span></h2>`; }
     h += `<div class="row"><div class="l"><div>${esc(x.sub)}</div><small>${esc(x.moto || GENERAL)} · ${x.tipo === 'gasto' ? 'Gasto' : 'Ingreso'}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
-      <div style="display:flex;align-items:center;gap:4px"><b class="${x.tipo === 'gasto' ? 'neg' : 'pos'}">${x.tipo === 'gasto' ? '−' : '+'}${fmt(x.valor)}</b><button class="borrar" onclick="borrarMov(${x.id})" aria-label="Borrar">🗑</button></div></div>`;
+      <div style="display:flex;align-items:center;gap:4px"><b class="${x.tipo === 'gasto' ? 'neg' : 'pos'}">${x.tipo === 'gasto' ? '−' : '+'}${fmt(x.valor)}</b><button class="borrar" onclick="editarMov(${x.id})" aria-label="Editar">✏️</button><button class="borrar" onclick="borrarMov(${x.id})" aria-label="Borrar">🗑</button></div></div>`;
   }
   return h + '</div>';
 }
@@ -529,6 +529,7 @@ function setTipoMoto(t){
   $('#moConcepto').value = t === 'ingreso' ? 'Producido del día' : ''; $('#moConcepto').placeholder = t === 'ingreso' ? 'Ej: Producido del día' : 'Ej: Repuestos, Gasolina';
 }
 function abrirMoto(t){
+  editandoId = null; $('#moTitulo').textContent = '🏍️ Motos';
   const ant = $('#moMoto').value;
   $('#moMoto').innerHTML = listaMotos().map(pl => `<option>${esc(pl)}</option>`).join('') + `<option value="${GENERAL}">General (todas)</option>`;
   if (ant) $('#moMoto').value = ant;
@@ -542,7 +543,8 @@ $('#mMoto').onclick = e => { if (e.target.id === 'mMoto') $('#mMoto').classList.
 $('#moGuardar').onclick = () => {
   const valor = soloDigitos($('#moMonto').value), concepto = $('#moConcepto').value.trim() || (tipoMoto === 'ingreso' ? 'Producido del día' : 'Gasto de motos');
   if (!valor) return toast('Escribe el valor', 'warn');
-  agregarMov({ tipo: tipoMoto, cat: tipoMoto === 'ingreso' ? fuenteMotos().concepto : 'Motos', sub: concepto, valor, fecha: $('#moFecha').value || hoyISO(), nota: $('#moNota').value.trim(), motos: true, moto: $('#moMoto').value || GENERAL });
+  const datos = { tipo: tipoMoto, cat: tipoMoto === 'ingreso' ? fuenteMotos().concepto : 'Motos', sub: concepto, valor, fecha: $('#moFecha').value || hoyISO(), nota: $('#moNota').value.trim(), motos: true, moto: $('#moMoto').value || GENERAL };
+  if (editandoId) actualizarMov(editandoId, datos); else agregarMov(datos);
   $('#mMoto').classList.remove('on'); render();
 };
 
@@ -577,6 +579,7 @@ function abrirRegistro(){
   $('#rFuente').innerHTML = E.config.ingresos.map(i => `<option value="${esc(i.concepto)}">${esc(i.concepto)}</option>`).join('') + '<option>Otro ingreso</option>';
   llenarSubs();
   $('#rMonto').value = ''; $('#rNota').value = ''; $('#rFecha').value = mes === mesDe(hoyISO()) ? hoyISO() : mes + '-01';
+  editandoId = null; $('#rTitulo').textContent = 'Registrar';
   $('#mReg').classList.add('on'); setTimeout(() => $('#rMonto').focus(), 50);
 }
 function setTipo(t){ tipoReg = t; document.querySelectorAll('#mReg .seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $('#rCatsBox').style.display = t === 'gasto' ? '' : 'none'; $('#rFuenteBox').style.display = t === 'ingreso' ? '' : 'none'; }
@@ -591,10 +594,43 @@ $('#rGuardar').onclick = () => {
   const m = tipoReg === 'gasto'
     ? { tipo: 'gasto', cat: $('#rCat').value, sub: $('#rSub').value }
     : { tipo: 'ingreso', cat: $('#rFuente').value, sub: '' };
-  agregarMov({ ...m, valor, fecha, nota: $('#rNota').value.trim() });
+  if (editandoId) actualizarMov(editandoId, { ...m, valor, fecha, nota: $('#rNota').value.trim() });
+  else agregarMov({ ...m, valor, fecha, nota: $('#rNota').value.trim() });
   $('#mReg').classList.remove('on');
   render();
 };
+// ---------- Editar un movimiento ----------
+let editandoId = null;
+function editarMov(id){
+  const x = E.movimientos.find(m => m.id === id); if (!x) return;
+  if (x.motos) {
+    abrirMoto(x.tipo);
+    $('#moMoto').value = x.moto || GENERAL; $('#moMonto').value = '$ ' + x.valor.toLocaleString('es-CO');
+    $('#moConcepto').value = x.sub || ''; $('#moFecha').value = x.fecha; $('#moNota').value = x.nota || '';
+    editandoId = id; $('#moTitulo').textContent = '✏️ Editar movimiento de motos';
+    return;
+  }
+  setTipo(x.tipo); abrirRegistro();
+  if (x.tipo === 'gasto') {
+    if (!E.config.presupuesto[x.cat]) $('#rCat').insertAdjacentHTML('beforeend', `<option>${esc(x.cat)}</option>`);
+    $('#rCat').value = x.cat; llenarSubs();
+    if (![...$('#rSub').options].some(o => o.value === x.sub)) $('#rSub').insertAdjacentHTML('beforeend', `<option>${esc(x.sub)}</option>`);
+    $('#rSub').value = x.sub;
+  } else {
+    if (![...$('#rFuente').options].some(o => o.value === x.cat)) $('#rFuente').insertAdjacentHTML('afterbegin', `<option>${esc(x.cat)}</option>`);
+    $('#rFuente').value = x.cat;
+  }
+  $('#rMonto').value = '$ ' + x.valor.toLocaleString('es-CO'); $('#rFecha').value = x.fecha; $('#rNota').value = x.nota || '';
+  editandoId = id; $('#rTitulo').textContent = '✏️ Editar movimiento';
+}
+function actualizarMov(id, datos){
+  const x = E.movimientos.find(m => m.id === id); if (!x) return;
+  Object.assign(x, datos, { t: Date.now() }); // t = hora de edición, para que la sincronización respete el cambio más reciente
+  if (!datos.motos) { delete x.motos; delete x.moto; }
+  guardar();
+  if (x.tipo === 'gasto' && !x.motos) revisarPresupuesto(mesDe(x.fecha), x.cat, x.sub); else toast('Cambios guardados ✓');
+  editandoId = null;
+}
 function agregarMov(m){
   m.id = Date.now() + Math.floor(Math.random() * 1000);
   E.movimientos.push(m); guardar();
@@ -603,7 +639,7 @@ function agregarMov(m){
   return m.id;
 }
 function revisarPresupuesto(m, c, s){
-  const p = presuCat(c), g = gastado(m, c), ps = E.config.presupuesto[c][s] || 0, gs = gastado(m, c, s);
+  const p = presuCat(c), g = gastado(m, c), ps = (E.config.presupuesto[c] || {})[s] || 0, gs = gastado(m, c, s);
   if (p && g > p) { const t = `Te pasaste del presupuesto de ${c} por ${fmt(g - p)}`; toast('🚨 ' + t, 'bad'); notificar('🚨 Presupuesto excedido', t); }
   else if (ps && gs > ps) { const t = `${s} ya va en ${fmt(gs)} de ${fmt(ps)}`; toast('⚠️ ' + t, 'warn'); notificar('⚠️ ' + s, t); }
   else if (p && g === p) { toast(`✓ Completaste el presupuesto de ${c}`); }
@@ -868,7 +904,7 @@ function fusionar(a, b){
   for (const k of new Set([...Object.keys(fa), ...Object.keys(fb)])) { const v = elegir('p:' + k, fa[k], fb[k]); if (v) fp[k] = v; }
   r.pagos = desaplanarPagos(fp);
   const del = new Set([...(a.del || []), ...(b.del || [])]); r.del = [...del].sort((x, y) => x - y);
-  const movs = new Map(); for (const m of [...(a.movimientos || []), ...(b.movimientos || [])]) if (!del.has(m.id)) movs.set(m.id, m);
+  const movs = new Map(); for (const m of [...(a.movimientos || []), ...(b.movimientos || [])]) if (!del.has(m.id) && (!movs.has(m.id) || (m.t || 0) > (movs.get(m.id).t || 0))) movs.set(m.id, m);
   r.movimientos = [...movs.values()].sort((x, y) => x.id - y.id);
   return r;
 }
