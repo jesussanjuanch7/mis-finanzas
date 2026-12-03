@@ -266,10 +266,11 @@ function vInicio(){
   const proximos = pend.filter(p => !esMesActual || p.dia >= hoyDia).sort((a, b) => a.dia - b.dia).slice(0, 4);
   const vencidos = esMesActual ? pend.filter(p => p.dia < hoyDia && `${mes}-${pad(p.dia)}` >= E.ahorroInicio) : [];
   let h = '';
-  if (esMesActual && !A.hoyListo) h += `<div class="alerta warn">🐷 Aún no apartas el ahorro de hoy (${fmt(E.config.ahorroDiario)}). <a href="#" onclick="abrirAhorro();return false">Registrarlo</a></div>`;
-  if (A.deuda) h += `<div class="alerta bad">Debes ${fmt(A.deuda)} de ahorro (${A.faltan} día${A.faltan > 1 ? 's' : ''} sin ahorrar). Ponte al día en la pestaña Ahorro.</div>`;
-  if (vencidos.length) h += `<div class="alerta bad" onclick="vista='pagos';render()">⚠️ ${vencidos.length === 1 ? 'Tienes 1 pago vencido' : `Tienes ${vencidos.length} pagos vencidos`} sin marcar (${fmt(vencidos.reduce((a, p) => a + p.valor, 0))}): ${vencidos.slice(0, 3).map(p => esc(p.item)).join(', ')}${vencidos.length > 3 ? ' y ' + (vencidos.length - 3) + ' más' : ''}. Toca para revisarlos.</div>`;
-  alertas.forEach(a => h += `<div class="alerta ${estadoPct(a.g / a.p)}">${a.g > a.p ? '🚨 Te pasaste' : '⚠️ Vas en ' + Math.round(a.g / a.p * 100) + '%'} del presupuesto de ${esc(a.c)}: ${fmt(a.g)} de ${fmt(a.p)}.</div>`);
+  const AV = avisos();
+  if (AV.ahorro && esMesActual && !A.hoyListo) h += `<div class="alerta warn">🐷 Aún no apartas el ahorro de hoy (${fmt(E.config.ahorroDiario)}). <a href="#" onclick="abrirAhorro();return false">Registrarlo</a></div>`;
+  if (AV.deuda && A.deuda) h += `<div class="alerta bad">Debes ${fmt(A.deuda)} de ahorro (${A.faltan} día${A.faltan > 1 ? 's' : ''} sin ahorrar). Ponte al día en la pestaña Ahorro.</div>`;
+  if (AV.vencidos && vencidos.length) h += `<div class="alerta bad" onclick="vista='pagos';render()">⚠️ ${vencidos.length === 1 ? 'Tienes 1 pago vencido' : `Tienes ${vencidos.length} pagos vencidos`} sin marcar (${fmt(vencidos.reduce((a, p) => a + p.valor, 0))}): ${vencidos.slice(0, 3).map(p => esc(p.item)).join(', ')}${vencidos.length > 3 ? ' y ' + (vencidos.length - 3) + ' más' : ''}. Toca para revisarlos.</div>`;
+  if (AV.presupuesto) alertas.forEach(a => h += `<div class="alerta ${estadoPct(a.g / a.p)}">${a.g > a.p ? '🚨 Te pasaste' : '⚠️ Vas en ' + Math.round(a.g / a.p * 100) + '%'} del presupuesto de ${esc(a.c)}: ${fmt(a.g)} de ${fmt(a.p)}.</div>`);
   const ahM = ahorroDelMes(mes);
   h += `<div class="card"><h2>Resumen de ${nombreMes(mes)}</h2><div class="kpis">
     <div class="kpi"><small>Ingresos</small><b class="pos">${fmt(ing)}</b></div>
@@ -551,6 +552,9 @@ $('#moGuardar').onclick = () => {
 function vMas(){
   return `<div class="card"><h2>Excel con dashboard</h2><p class="ayuda" style="margin-top:0">Descarga ${nombreMes(mes)} en Excel: dashboard, movimientos, presupuesto, plan de pagos, deudas y ahorro.</p>
     <button class="btn" onclick="exportarExcel()">📊 Exportar a Excel</button></div>
+  <div class="card"><h2>🔔 Alertas de la app</h2><p class="ayuda" style="margin-top:0">Apaga las que no quieras ver. Se guarda solo en este teléfono.</p>
+    ${[['ventana', 'Ventana "Ahorro de hoy" al abrir la app'], ['ahorro', 'Aviso de ahorro pendiente en Inicio'], ['deuda', 'Aviso de deuda de ahorro'], ['vencidos', 'Avisos de pagos vencidos'], ['presupuesto', 'Avisos de presupuesto (cerca o excedido)']].map(([k, t]) =>
+      `<label class="row" style="margin:0;color:var(--text);font-size:15px"><span>${t}</span><input type="checkbox" style="width:22px;height:22px;flex:none;-webkit-appearance:checkbox;appearance:checkbox" ${avisos()[k] ? 'checked' : ''} onchange="cambiarAviso('${k}', this.checked)"></label>`).join('')}</div>
   <div class="card"><h2>Avisos</h2><p class="ayuda" style="margin-top:0">Permite las notificaciones para recibir el aviso cuando te pases del presupuesto.</p>
     <button class="btn sec" onclick="pedirPermiso()">🔔 Activar notificaciones</button>
     <button class="btn sec" onclick="calendario()">📲 Recordatorios de pagos y ahorro en el Calendario</button></div>
@@ -694,6 +698,10 @@ function calendario(){
 }
 
 // ---------- Ahorro ----------
+// Preferencias de alertas: por teléfono (cada uno decide las suyas), no se sincronizan.
+const CLAVE_AVISOS = 'finanzas_avisos';
+function avisos(){ let a = {}; try { a = JSON.parse(localStorage.getItem(CLAVE_AVISOS)) || {}; } catch (e) {} return { ventana: true, ahorro: true, deuda: true, vencidos: true, presupuesto: true, ...a }; }
+function cambiarAviso(k, v){ const a = avisos(); a[k] = v; try { localStorage.setItem(CLAVE_AVISOS, JSON.stringify(a)); } catch (e) {} toast(v ? 'Alerta activada' : 'Alerta apagada'); }
 function abrirAhorro(){
   if (!E || document.querySelector('nav').style.display === 'none') return; // no tapar el inicio de sesión ni la bienvenida
   const A = ahorroResumen();
@@ -979,10 +987,10 @@ function arrancar(primeraVez){
   document.querySelector('nav').style.display = ''; $('#fab').style.display = ''; document.querySelector('.mes').style.visibility = '';
   render();
   // El ahorro "obligatorio": al abrir la app, si no has ahorrado hoy, te lo pide primero.
-  if (!ahorroResumen().hoyListo) setTimeout(abrirAhorro, primeraVez ? 1200 : 400);
+  if (avisos().ventana && !ahorroResumen().hoyListo) setTimeout(abrirAhorro, primeraVez ? 1200 : 400);
 }
 if (SYNC.activo) iniciarSync(); else if (E && E.config) arrancar(); else bienvenida();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E) { render(); if (!ahorroResumen().hoyListo && !$('#mReg').classList.contains('on')) abrirAhorro(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E) { render(); if (avisos().ventana && !ahorroResumen().hoyListo && !$('#mReg').classList.contains('on')) abrirAhorro(); } });
 </script>
 </body>
 </html>
