@@ -162,7 +162,7 @@ const diasDelMes = m => { const [y, mm] = m.split('-').map(Number); return new D
 // ---------- Estado ----------
 // Tus cifras NO van en el código (que es público): se cargan una vez desde tu archivo y quedan solo en el teléfono.
 function estadoDesdeArchivo(D){
-  if (D.config && D.movimientos) { dividirAylin(D); return D; } // copia de seguridad completa
+  if (D.config && D.movimientos) { dividirAylin(D); migrarElver(D); return D; } // copia de seguridad completa
   if (!D.ingresos || !D.presupuesto || !D.planDePagos) throw new Error('formato');
   return {
     version: 1,
@@ -189,6 +189,18 @@ function dividirAylin(X){
   X.migAylin2 = true;
 }
 if (E && E.config && !E.migAylin2) { dividirAylin(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
+// Ajuste pedido el 3 dic 2026: ingreso fijo del Sr. Elver (1.000.000 al mes), gasolina en 500.000 (no se puede bajar) y plan de pago de deudas.
+function migrarElver(X){
+  if (!X || !X.config || X.migElver) return false;
+  const C = X.config;
+  if (!C.ingresos.some(i => i.fuente === 'Sr. Elver')) C.ingresos.push({ fuente: 'Sr. Elver', concepto: 'Sr. Elver', valor: 1000000 });
+  for (const sub of Object.values(C.presupuesto)) if ('Gasolina' in sub) sub.Gasolina = 500000;
+  const g = C.planDePagos.find(p => p.item === 'Gasolina'); if (g) { g.valor = 500000; g.pagaCon = 'Sr. Elver'; }
+  if (!C.planDeudas) C.planDeudas = { extra: 900000, fondoMeta: 1500000, fondo: 0, hechos: {} };
+  X.migElver = true; X.ts = X.ts || {}; X.ts.config = Date.now();
+  return true;
+}
+if (E && E.config && !E.migElver) { migrarElver(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.config.motos) { E.config.motos = ['TOR92H', 'TOR93H', 'TOR96H']; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 function guardar(){
@@ -244,10 +256,10 @@ async function notificar(titulo, cuerpo){
 }
 function render(){
   $('#mesTxt').textContent = nombreMes(mes);
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (vista === 'editar' ? 'mas' : vista)));
-  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más', editar: 'Categorías', motos: 'Motos' };
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (vista === 'editar' ? 'mas' : vista === 'deudas' ? 'pagos' : vista)));
+  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más', editar: 'Categorías', motos: 'Motos', deudas: 'Plan de deudas' };
   $('#titulo').textContent = T[vista];
-  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas, editar: vEditar, motos: vMotos })[vista]();
+  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas, editar: vEditar, motos: vMotos, deudas: vDeudas })[vista]();
   if (render.ult !== vista) window.scrollTo(0, 0);
   render.ult = vista;
 }
@@ -375,7 +387,9 @@ function vPresu(){
 }
 // El ahorro diario aparece en el plan como un ítem "durante el mes", pagado por quien elijas.
 const ahorroDelMes = m => Object.entries(E.ahorro).filter(([k]) => mesDe(k) === m && k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
-const planConAhorro = m => E.config.planDePagos.concat([{ item: 'Ahorro diario', valor: E.config.ahorroDiario * diasDelMes(m), dia: null, pagaCon: E.config.ahorroPagaCon || 'Motos', ahorro: true }]);
+const planConAhorro = m => { const pd = E.config.planDeudas, x = pd ? planDeudasMes(m) : null;
+  return E.config.planDePagos.concat([{ item: 'Ahorro diario', valor: E.config.ahorroDiario * diasDelMes(m), dia: null, pagaCon: E.config.ahorroPagaCon || 'Motos', ahorro: true }],
+    x && (x.fondo + x.abono) > 0 ? [{ item: 'Plan de deudas', valor: x.fondo + x.abono, dia: null, pagaCon: 'Lo que sobra', deudas: true, hecho: x.hecho }] : []); };
 const pagadores = () => [...new Set(E.config.planDePagos.map(p => p.pagaCon).concat(E.config.ingresos.map(i => i.fuente), [E.config.ahorroPagaCon || 'Motos']))];
 function selPagador(p){
   const v = esc(p.item).replace(/'/g, "\\'");
@@ -389,8 +403,8 @@ function vPagos(){
   const P = E.pagos[mes] || {}, plan = planConAhorro(mes), conFecha = plan.filter(p => p.dia);
   const hechos = conFecha.filter(p => P[p.item]).length;
   const grupos = {};
-  plan.forEach(p => (grupos[p.pagaCon] = grupos[p.pagaCon] || []).push(p));
-  let h = `<div class="card"><h2>${hechos} de ${conFecha.length} pagos hechos</h2><div class="bar"><i style="width:${hechos / (conFecha.length || 1) * 100}%"></i></div>
+  plan.filter(p => !p.deudas).forEach(p => (grupos[p.pagaCon] = grupos[p.pagaCon] || []).push(p));
+  let h = segPagos('pagos') + `<div class="card"><h2>${hechos} de ${conFecha.length} pagos hechos</h2><div class="bar"><i style="width:${hechos / (conFecha.length || 1) * 100}%"></i></div>
     <p class="ayuda">Al marcar un pago se registra solo como gasto en su categoría. Los gastos "durante el mes" (gasolina, mercado…) se van sumando con lo que registres con el botón +.</p>
     <button class="btn sec" onclick="calendario()">📲 Agregar recordatorios al Calendario del iPhone</button></div>`;
   const ingDe = f => (E.config.ingresos.find(i => i.fuente === f) || {}).valor;
@@ -410,8 +424,155 @@ function vPagos(){
     });
     h += '</div>';
   }
+  const pd = plan.find(p => p.deudas);
+  if (pd) h += `<div class="card" onclick="vista='deudas';render()" style="cursor:pointer"><h2>Lo que sobra entre todos · ${fmt(sobranteMes())}</h2><div class="row"><div class="l" style="flex:1"><div>💳 Plan de deudas ${pd.hecho ? '<span class="pill ok">hecho</span>' : ''}</div><small>Fondo de emergencia y abono a capital · <u>ver plan</u></small></div><b>${fmt(pd.valor)}</b></div></div>`;
   return h;
 }
+// ---------- Plan de deudas (método avalancha: primero la tasa más alta) ----------
+const sumarMes = (m, n) => { const [y, mm] = m.split('-').map(Number); const d = new Date(y, mm - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; };
+const mesCorto = m => { const [y, mm] = m.split('-').map(Number); return `${MESES[mm-1].slice(0, 3)} ${y}`; };
+const sobranteMes = () => ingresoEsperado() - presuTotal();
+const pctTasa = t => (Math.round((t || 0) * 10000) / 100).toLocaleString('es-CO') + '%';
+// Orden avalancha: tasa más alta primero; si empatan, el saldo más pequeño.
+const ordenAvalancha = () => E.config.deudas.map((d, i) => ({ ...d, i })).filter(d => d.saldo > 0).sort((a, b) => (b.tasa || 0) - (a.tasa || 0) || a.saldo - b.saldo);
+const inicioPlan = () => { const pd = E.config.planDeudas, hoy = mesDe(hoyISO()); return pd.hechos && pd.hechos[hoy] ? sumarMes(hoy, 1) : hoy; };
+
+// Simula mes a mes. conPlan=false: solo las cuotas mínimas (para comparar).
+function simularDeudas(conPlan){
+  const pd = E.config.planDeudas, orden = ordenAvalancha().map(d => d.i), sob = sobranteMes();
+  const ds = E.config.deudas.map(d => ({ nombre: d.nombre, saldo: d.saldo || 0, tasa: d.tasa || 0, cuota: d.cuota || 0, fin: d.saldo > 0 ? null : -1, interes: 0 }));
+  let fondo = pd.fondo || 0, liberado = 0, totInt = 0;
+  const meses = [], inicio = inicioPlan();
+  for (let k = 0; k < 600 && ds.some(d => d.saldo > 0); k++) {
+    let intMes = 0, libera = 0;
+    ds.forEach(d => {
+      if (d.saldo <= 0) return;
+      const int = d.saldo * d.tasa; d.saldo += int; d.interes += int; intMes += int;
+      d.saldo -= Math.min(d.cuota, d.saldo);
+      if (d.saldo < 1) { d.saldo = 0; d.fin = k; libera += d.cuota; }
+    });
+    let aFondo = 0, extra = 0;
+    if (conPlan) {
+      const disp = Math.max(0, sob);
+      if (fondo < (pd.fondoMeta || 0)) { aFondo = Math.min(disp, pd.fondoMeta - fondo); fondo += aFondo; }
+      extra = Math.max(0, Math.min(pd.extra || 0, disp - aFondo)) + liberado;
+    }
+    let resto = extra; const abonos = [];
+    for (const i of orden) {
+      const d = ds[i]; if (resto < 1) break; if (d.saldo <= 0) continue;
+      const a = Math.min(resto, d.saldo); d.saldo -= a; resto -= a; abonos.push({ nombre: d.nombre, valor: a });
+      if (d.saldo < 1) { d.saldo = 0; d.fin = k; libera += d.cuota; }
+    }
+    if (conPlan) liberado += libera;
+    totInt += intMes;
+    meses.push({ mes: sumarMes(inicio, k), aFondo, abonos, abono: extra - resto, saldo: ds.reduce((a, d) => a + d.saldo, 0), interes: intMes });
+  }
+  return { meses, ds, totInt, inicio, termina: ds.every(d => d.saldo <= 0) };
+}
+// Qué toca en el mes m (registrado o proyectado).
+function planDeudasMes(m){
+  const pd = E.config.planDeudas, h = (pd.hechos || {})[m];
+  if (h) return { fondo: h.fondo || 0, abono: h.abono || 0, deuda: h.deuda, hecho: true };
+  if (m < mesDe(hoyISO())) return null;
+  const x = simularDeudas(true).meses.find(z => z.mes === m);
+  return x ? { fondo: x.aFondo, abono: x.abono, deuda: x.abonos.map(a => a.nombre).join(' y '), abonos: x.abonos, hecho: false } : null;
+}
+// Revisa que saldo, cuota y tasa cuadren con las cuotas que faltan. No corrige nada: solo avisa.
+function revisarDeuda(d, mesesBase){
+  if (d.saldo > 0 && d.saldo * (d.tasa || 0) >= d.cuota) return `Con esta cuota no alcanza ni para los intereses (${fmt(d.saldo * d.tasa)} al mes), así que el saldo nunca bajaría. Revisa el saldo, la cuota y la tasa con tu extracto.`;
+  if (!d.cuotasTotales) return '';
+  const faltan = d.cuotasTotales - d.cuotasPagadas;
+  if (mesesBase == null || Math.abs(mesesBase - faltan) <= Math.max(3, faltan * 0.25)) return '';
+  return `Dice que faltan ${faltan} de ${d.cuotasTotales} cuotas, pero con saldo ${fmt(d.saldo)}, cuota ${fmt(d.cuota)} y tasa ${pctTasa(d.tasa)} se terminaría en unos ${mesesBase} meses. Uno de esos datos no cuadra: confírmalo con tu extracto. El plan usa el saldo, la cuota y la tasa.`;
+}
+function segPagos(v){ return `<div class="seg"><button class="${v === 'pagos' ? 'on' : ''}" onclick="vista='pagos';render()">Pagos del mes</button><button class="${v === 'deudas' ? 'on' : ''}" onclick="vista='deudas';render()">Plan de deudas</button></div>`; }
+function vDeudas(){
+  const pd = E.config.planDeudas;
+  if (!pd) return segPagos('deudas') + `<div class="card"><div class="vacio">No hay plan de deudas todavía.</div><button class="btn" onclick="E.config.planDeudas={extra:0,fondoMeta:0,fondo:0,hechos:{}};guardar();render()">Crear plan</button></div>`;
+  if (!E.config.deudas.length) return segPagos('deudas') + `<div class="card"><div class="vacio">No tienes deudas registradas. 🎉</div></div>`;
+  const sob = sobranteMes(), P = simularDeudas(true), B = simularDeudas(false), hoy = mesDe(hoyISO());
+  const finP = P.termina ? P.meses[P.meses.length - 1].mes : null, finB = B.termina ? B.meses[B.meses.length - 1].mes : null;
+  const ahorroInt = B.totInt - P.totInt, mesesAntes = P.termina && B.termina ? B.meses.length - P.meses.length : null;
+  const orden = ordenAvalancha();
+  let h = segPagos('deudas');
+  // Este mes
+  const hecho = (pd.hechos || {})[hoy], x = hecho ? null : P.meses[0];
+  h += `<div class="card"><h2>Este mes · ${nombreMes(hoy)}</h2>`;
+  if (hecho) h += `<p style="margin:0">✓ Ya registraste ${hecho.fondo ? `<b>${fmt(hecho.fondo)}</b> al fondo de emergencia` : ''}${hecho.fondo && hecho.abono ? ' y ' : ''}${hecho.abono ? `<b>${fmt(hecho.abono)}</b> a capital de <b>${esc(hecho.deuda)}</b>` : ''}.</p>
+    <button class="btn sec" onclick="deshacerMesDeudas()">Deshacer</button>`;
+  else if (x && (x.aFondo || x.abono)) {
+    h += `<p style="margin:0">${x.aFondo ? `🛟 Aparta <b>${fmt(x.aFondo)}</b> para el fondo de emergencia.` : ''}${x.aFondo && x.abono ? '<br>' : ''}${x.abono ? `💳 Abona <b>${fmt(x.abono)}</b> a capital de <b>${x.abonos.map(a => esc(a.nombre)).join(' y ')}</b>.` : ''}</p>
+      ${x.abono ? '<p class="ayuda">Pide en el banco que el abono sea a capital y que <b>reduzcan el plazo</b> (no la cuota).</p>' : ''}
+      <button class="btn" onclick="registrarMesDeudas()">✓ Ya lo hice</button>
+      <p class="ayuda">Al marcarlo se suma al fondo y se resta del saldo de la deuda. No cuenta como gasto del presupuesto.</p>`;
+  } else h += `<p class="ayuda" style="margin:0">Este mes no queda dinero para abonar. Revisa el sobrante abajo.</p>`;
+  h += '</div>';
+  // Resumen
+  h += `<div class="card"><h2>Con el plan vs. solo cuotas mínimas</h2><div class="kpis">
+    <div class="kpi"><small>Libre de deudas</small><b class="pos">${finP ? mesCorto(finP) : 'Nunca'}</b></div>
+    <div class="kpi"><small>Solo cuotas</small><b>${finB ? mesCorto(finB) : 'Más de 50 años'}</b></div>
+    <div class="kpi"><small>Intereses que te ahorras</small><b class="pos">${fmt(ahorroInt)}</b></div>
+    <div class="kpi"><small>Terminas antes</small><b class="pos">${mesesAntes != null ? (mesesAntes >= 12 ? (mesesAntes / 12).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' años' : mesesAntes + ' meses') : '—'}</b></div></div>
+    <p class="ayuda">Intereses totales: ${fmt(P.totInt)} con el plan, ${fmt(B.totInt)} pagando solo las cuotas. Es una proyección con los saldos y tasas de hoy.</p></div>`;
+  // Orden avalancha
+  h += `<div class="card"><h2>Orden de pago (primero la tasa más alta)</h2>`;
+  orden.forEach((d, n) => {
+    const fp = P.ds[d.i].fin, fb = B.ds[d.i].fin, aviso = revisarDeuda(d, fb == null ? null : fb + 1);
+    h += `<div class="row" style="align-items:flex-start"><div class="l" style="flex:1"><div><b>${n + 1}.</b> ${esc(d.nombre)} ${n === 0 ? '<span class="pill ok">abonando</span>' : ''}</div>
+      <small>Tasa ${pctTasa(d.tasa)} mes · cuota ${fmt(d.cuota)} · se paga en <b>${fp != null ? mesCorto(sumarMes(P.inicio, fp)) : 'más de 50 años'}</b>${fb !== fp ? ` (sin plan: ${fb != null ? mesCorto(sumarMes(B.inicio, fb)) : 'nunca'})` : ''}</small>
+      ${aviso ? `<div class="alerta warn" style="white-space:normal;margin:6px 0 0;font-size:13px;padding:8px 10px">⚠️ ${aviso}</div>` : ''}</div><b>${fmt(d.saldo)}</b></div>`;
+  });
+  E.config.deudas.filter(d => !(d.saldo > 0)).forEach(d => h += `<div class="row"><div class="l"><div>✓ ${esc(d.nombre)}</div><small>Pagada</small></div><b class="pos">$ 0</b></div>`);
+  h += `<p class="ayuda">Cuando una deuda se termina, su cuota se suma al abono de la siguiente (efecto bola de nieve).</p></div>`;
+  // Ajustes
+  const inp = (id, v, on) => `<input id="${id}" inputmode="numeric" value="${fmt(v)}" onchange="${on}" oninput="this.value=soloDigitos(this.value)?'$ '+soloDigitos(this.value).toLocaleString('es-CO'):''">`;
+  h += `<div class="card"><h2>Cuánto pones al plan</h2>
+    <div class="row"><span>Ingresos esperados</span><b>${fmt(ingresoEsperado())}</b></div>
+    <div class="row"><span>Presupuesto del mes</span><b>− ${fmt(presuTotal())}</b></div>
+    <div class="row"><span>Te sobra al mes</span><b class="${sob >= 0 ? 'pos' : 'neg'}">${fmt(sob)}</b></div>
+    <label for="pdExtra">Abono extra a capital cada mes</label>${inp('pdExtra', pd.extra, "cambiarPlanDeudas('extra', this.value)")}
+    ${(pd.extra || 0) > sob ? `<p class="ayuda neg">Es más de lo que te sobra. El plan solo usa ${fmt(Math.max(0, sob))}.</p>` : `<p class="ayuda">Quedan ${fmt(sob - (pd.extra || 0))} de colchón al mes.</p>`}
+    <label for="pdFondo">Fondo de emergencia: ya tienes</label>${inp('pdFondo', pd.fondo, "cambiarPlanDeudas('fondo', this.value)")}
+    <label for="pdMeta">Meta del fondo</label>${inp('pdMeta', pd.fondoMeta, "cambiarPlanDeudas('fondoMeta', this.value)")}
+    <p class="ayuda">Hasta llenar el fondo, todo lo que sobra va al fondo. Después empieza el abono extra.</p></div>`;
+  // Mes a mes
+  const fila = z => `<div class="row"><div class="l" style="flex:1"><div>${mesCorto(z.mes)}</div><small>${z.aFondo ? '🛟 ' + fmt(z.aFondo) + ' al fondo' : ''}${z.aFondo && z.abono ? ' · ' : ''}${z.abono ? '💳 ' + fmt(z.abono) + ' a ' + z.abonos.map(a => esc(a.nombre)).join(' y ') : ''}${!z.aFondo && !z.abono ? 'Solo cuotas' : ''}</small></div><div style="text-align:right"><b>${fmt(z.saldo)}</b><small style="display:block">debes</small></div></div>`;
+  h += `<div class="card"><h2>Mes a mes</h2>${P.meses.slice(0, 12).map(fila).join('')}
+    ${P.meses.length > 12 ? `<details><summary style="padding:10px 0;color:var(--brand);font-weight:600">Ver los ${P.meses.length - 12} meses restantes</summary>${P.meses.slice(12).map(fila).join('')}</details>` : ''}</div>`;
+  // Editar deudas
+  h += `<div class="card"><details><summary style="color:var(--brand);font-weight:600">✏️ Actualizar saldos, cuotas y tasas</summary><p class="ayuda">Pon el saldo de tu último extracto para que la proyección sea exacta. La tasa es mensual (ej: 1,88).</p>
+    ${E.config.deudas.map((d, n) => `<div style="border-top:1px solid var(--line);padding:8px 0;margin-top:8px"><b>${esc(d.nombre)}</b>
+      <div style="display:flex;gap:6px"><div style="flex:1.4"><label>Saldo</label><input inputmode="numeric" value="${fmt(d.saldo)}" onchange="editarDeuda(${n}, 'saldo', this.value)"></div>
+      <div style="flex:1.2"><label>Cuota</label><input inputmode="numeric" value="${fmt(d.cuota)}" onchange="editarDeuda(${n}, 'cuota', this.value)"></div>
+      <div style="flex:.8"><label>Tasa %</label><input inputmode="decimal" value="${(Math.round((d.tasa || 0) * 10000) / 100).toLocaleString('es-CO')}" onchange="editarDeuda(${n}, 'tasa', this.value)"></div></div>
+      ${d.cuotasTotales ? `<div style="display:flex;gap:6px"><div style="flex:1"><label>Cuotas pagadas</label><input inputmode="numeric" value="${d.cuotasPagadas}" onchange="editarDeuda(${n}, 'cuotasPagadas', this.value)"></div><div style="flex:1"><label>Cuotas totales</label><input inputmode="numeric" value="${d.cuotasTotales}" onchange="editarDeuda(${n}, 'cuotasTotales', this.value)"></div></div>` : ''}</div>`).join('')}
+  </details></div>`;
+  return h;
+}
+function cambiarPlanDeudas(k, v){ E.config.planDeudas[k] = soloDigitos(v); guardar(); toast('Plan actualizado ✓'); render(); }
+function editarDeuda(n, k, v){
+  const d = E.config.deudas[n];
+  if (k === 'tasa') { const t = Number(String(v).replace(/[^\d,.]/g, '').replace(',', '.')); if (!isFinite(t) || t < 0 || t > 20) return toast('Escribe la tasa mensual, ej: 1,88', 'warn'); d.tasa = Math.round(t * 100) / 10000; }
+  else d[k] = soloDigitos(v);
+  guardar(); toast(`${d.nombre} actualizado ✓`); render();
+}
+function registrarMesDeudas(){
+  const pd = E.config.planDeudas, hoy = mesDe(hoyISO()), x = simularDeudas(true).meses[0];
+  if (!x || (pd.hechos || {})[hoy]) return;
+  pd.fondo = (pd.fondo || 0) + x.aFondo;
+  x.abonos.forEach(a => { const d = E.config.deudas.find(z => z.nombre === a.nombre); if (d) d.saldo = Math.max(0, Math.round(d.saldo - a.valor)); });
+  pd.hechos = pd.hechos || {};
+  pd.hechos[hoy] = { fondo: x.aFondo, abono: Math.round(x.abono), deuda: x.abonos.map(a => a.nombre).join(' y '), abonos: x.abonos.map(a => ({ nombre: a.nombre, valor: Math.round(a.valor) })) };
+  guardar(); toast('¡Bien! Registrado ✓'); render();
+}
+function deshacerMesDeudas(){
+  const pd = E.config.planDeudas, hoy = mesDe(hoyISO()), h = (pd.hechos || {})[hoy]; if (!h) return;
+  if (!confirm('¿Deshacer lo registrado este mes? Se devuelve el saldo de la deuda y del fondo.')) return;
+  pd.fondo = Math.max(0, (pd.fondo || 0) - (h.fondo || 0));
+  (h.abonos || []).forEach(a => { const d = E.config.deudas.find(z => z.nombre === a.nombre); if (d) d.saldo += a.valor; });
+  delete pd.hechos[hoy]; guardar(); toast('Deshecho', 'warn'); render();
+}
+
 function vAhorro(){
   const A = ahorroResumen(), m = mes, n = diasDelMes(m), hoy = hoyISO();
   const [y, mm] = m.split('-').map(Number);
@@ -844,7 +1005,7 @@ async function exportarExcel(){
     const wpp = wb.addWorksheet('Plan de pagos');
     titulo(wpp, 'Plan de pagos · ' + nombreMes(mes));
     wpp.addRow([]); wpp.addRow(['Paga', 'Ítem', 'Valor', 'Día', 'Estado']); cab(wpp, 3);
-    planConAhorro(mes).forEach(p => wpp.addRow([p.pagaCon, p.item, p.valor, p.dia || 'Durante el mes', p.dia ? (P[p.item] ? 'PAGADO' : 'PENDIENTE') : (p.ahorro ? 'Ahorrado ' + fmt(ahorroDelMes(mes)) : 'Gastado ' + fmt(gastado(mes, catDeSub(p.item), p.item)))]));
+    planConAhorro(mes).forEach(p => wpp.addRow([p.pagaCon, p.item, p.valor, p.dia || 'Durante el mes', p.dia ? (P[p.item] ? 'PAGADO' : 'PENDIENTE') : (p.ahorro ? 'Ahorrado ' + fmt(ahorroDelMes(mes)) : p.deudas ? (p.hecho ? 'HECHO' : 'PENDIENTE') : 'Gastado ' + fmt(gastado(mes, catDeSub(p.item), p.item)))]));
     wpp.getColumn(3).numFmt = COP; [12, 26, 14, 16, 12].forEach((w, i) => wpp.getColumn(i + 1).width = w);
     wpp.addConditionalFormatting({ ref: `E4:E${wpp.rowCount}`, rules: [
       { type: 'containsText', operator: 'containsText', text: 'PENDIENTE', style: { font: { color: { argb: 'FFB91C1C' }, bold: true } } },
@@ -904,7 +1065,7 @@ function fusionar(a, b){
   r.ts = { ...ta }; for (const [k, v] of Object.entries(tb)) if (v > (r.ts[k] || 0)) r.ts[k] = v;
   if (gana('config') === 'b') r.config = copia(b.config);
   if (gana('inicio') === 'b') r.ahorroInicio = b.ahorroInicio;
-  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.migAylin2 = a.migAylin2 || b.migAylin2; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
+  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.migAylin2 = a.migAylin2 || b.migAylin2; r.migElver = a.migElver || b.migElver; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
   const ah = {};
   for (const k of new Set([...Object.keys(a.ahorro || {}), ...Object.keys(b.ahorro || {})])) { const v = elegir('a:' + k, (a.ahorro || {})[k], (b.ahorro || {})[k]); if (v) ah[k] = v; }
   r.ahorro = ah;
@@ -931,7 +1092,7 @@ function alRecibir(snap){
   if (!remoto) { if (E && E.config) { SYNC.prev = null; subir(); if (primera && document.querySelector('nav').style.display === 'none') arrancar(); } else bienvenida(); return; }
   SYNC.remoto = remoto;
   const antes = estable(E), estabaVacio = !(E && E.config);
-  E = fusionar(E, remoto); SYNC.prev = copia(E); guardarLocal();
+  E = fusionar(E, remoto); migrarElver(E); SYNC.prev = copia(E); guardarLocal();
   if (estable(E) !== estable(remoto)) programarSubida();
   if (estabaVacio || document.querySelector('nav').style.display === 'none') arrancar(estabaVacio);
   else if (estable(E) !== antes) { render(); if (!primera) toast('🔄 Actualizado desde el otro teléfono'); }
