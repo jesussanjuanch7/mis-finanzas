@@ -162,7 +162,7 @@ const diasDelMes = m => { const [y, mm] = m.split('-').map(Number); return new D
 // ---------- Estado ----------
 // Tus cifras NO van en el código (que es público): se cargan una vez desde tu archivo y quedan solo en el teléfono.
 function estadoDesdeArchivo(D){
-  if (D.config && D.movimientos) { dividirAylin(D); migrarElver(D); return D; } // copia de seguridad completa
+  if (D.config && D.movimientos) { dividirAylin(D); migrarElver(D); migrarHipo(D); return D; } // copia de seguridad completa
   if (!D.ingresos || !D.presupuesto || !D.planDePagos) throw new Error('formato');
   return {
     version: 1,
@@ -200,7 +200,15 @@ function migrarElver(X){
   X.migElver = true; X.ts = X.ts || {}; X.ts.config = Date.now();
   return true;
 }
-if (E && E.config && !E.migElver) { migrarElver(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
+// Corrección pedida el 3 dic 2026: del Hipotecario van 19 cuotas pagadas (no 77).
+function migrarHipo(X){
+  if (!X || !X.config || X.migHipo) return false;
+  const h = (X.config.deudas || []).find(d => d.nombre === 'Hipotecario');
+  if (h && h.cuotasPagadas === 77) h.cuotasPagadas = 19;
+  X.migHipo = true; X.ts = X.ts || {}; X.ts.config = Date.now();
+  return true;
+}
+if (E && E.config && (!E.migElver || !E.migHipo)) { migrarElver(E); migrarHipo(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.config.motos) { E.config.motos = ['TOR92H', 'TOR93H', 'TOR96H']; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 function guardar(){
@@ -1065,7 +1073,7 @@ function fusionar(a, b){
   r.ts = { ...ta }; for (const [k, v] of Object.entries(tb)) if (v > (r.ts[k] || 0)) r.ts[k] = v;
   if (gana('config') === 'b') r.config = copia(b.config);
   if (gana('inicio') === 'b') r.ahorroInicio = b.ahorroInicio;
-  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.migAylin2 = a.migAylin2 || b.migAylin2; r.migElver = a.migElver || b.migElver; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
+  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.migAylin2 = a.migAylin2 || b.migAylin2; r.migElver = a.migElver || b.migElver; r.migHipo = a.migHipo || b.migHipo; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
   const ah = {};
   for (const k of new Set([...Object.keys(a.ahorro || {}), ...Object.keys(b.ahorro || {})])) { const v = elegir('a:' + k, (a.ahorro || {})[k], (b.ahorro || {})[k]); if (v) ah[k] = v; }
   r.ahorro = ah;
@@ -1092,7 +1100,7 @@ function alRecibir(snap){
   if (!remoto) { if (E && E.config) { SYNC.prev = null; subir(); if (primera && document.querySelector('nav').style.display === 'none') arrancar(); } else bienvenida(); return; }
   SYNC.remoto = remoto;
   const antes = estable(E), estabaVacio = !(E && E.config);
-  E = fusionar(E, remoto); migrarElver(E); SYNC.prev = copia(E); guardarLocal();
+  E = fusionar(E, remoto); migrarElver(E); migrarHipo(E); SYNC.prev = copia(E); guardarLocal();
   if (estable(E) !== estable(remoto)) programarSubida();
   if (estabaVacio || document.querySelector('nav').style.display === 'none') arrancar(estabaVacio);
   else if (estable(E) !== antes) { render(); if (!primera) toast('🔄 Actualizado desde el otro teléfono'); }
