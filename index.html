@@ -162,7 +162,7 @@ const diasDelMes = m => { const [y, mm] = m.split('-').map(Number); return new D
 // ---------- Estado ----------
 // Tus cifras NO van en el código (que es público): se cargan una vez desde tu archivo y quedan solo en el teléfono.
 function estadoDesdeArchivo(D){
-  if (D.config && D.movimientos) { dividirAylin(D); migrarElver(D); migrarHipo(D); return D; } // copia de seguridad completa
+  if (D.config && D.movimientos) { dividirAylin(D); migrarElver(D); migrarHipo(D); migrarHipo2(D); migrarCartera(D); return D; } // copia de seguridad completa
   if (!D.ingresos || !D.presupuesto || !D.planDePagos) throw new Error('formato');
   return {
     version: 1,
@@ -200,6 +200,22 @@ function migrarElver(X){
   X.migElver = true; X.ts = X.ts || {}; X.ts.config = Date.now();
   return true;
 }
+// Extracto del Hipotecario (4 dic 2026): tasa cobrada 12,5% E.A. (≈0,9864% mes), cobertura de tasa del Gobierno y seguros que se suman al saldo.
+function migrarHipo2(X){
+  if (!X || !X.config || X.migHipo2) return false;
+  const h = (X.config.deudas || []).find(d => d.nombre === 'Hipotecario');
+  if (h) { h.tasa = Math.pow(1.125, 1 / 12) - 1; h.cobertura = 378229; h.seguros = 73623; h.cuotasPagadas = 19; h.cuotasTotales = 96; }
+  X.migHipo2 = true; X.ts = X.ts || {}; X.ts.config = Date.now();
+  return true;
+}
+// Extracto de Compra cartera (4 dic 2026): saldo 67.664.750 al 24 nov, cuota 1.740.000, 17,73% E.A. De eso, 14.000.000 del saldo y 840.000 de la cuota los paga otra persona.
+function migrarCartera(X){
+  if (!X || !X.config || X.migCartera) return false;
+  const c = (X.config.deudas || []).find(d => d.nombre === 'Compra cartera');
+  if (c) Object.assign(c, { saldo: 67664750, cuota: 900000, cobertura: 840000, coberturaDe: 'otra persona', ajenoSaldo: 14000000, tasa: Math.pow(1.1773, 1 / 12) - 1, cuotasPagadas: 5, cuotasTotales: 60 });
+  X.migCartera = true; X.ts = X.ts || {}; X.ts.config = Date.now();
+  return true;
+}
 // Corrección pedida el 3 dic 2026: del Hipotecario van 19 cuotas pagadas (no 77).
 function migrarHipo(X){
   if (!X || !X.config || X.migHipo) return false;
@@ -208,7 +224,7 @@ function migrarHipo(X){
   X.migHipo = true; X.ts = X.ts || {}; X.ts.config = Date.now();
   return true;
 }
-if (E && E.config && (!E.migElver || !E.migHipo)) { migrarElver(E); migrarHipo(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
+if (E && E.config && (!E.migElver || !E.migHipo || !E.migHipo2 || !E.migCartera)) { migrarElver(E); migrarHipo(E); migrarHipo2(E); migrarCartera(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.config.motos) { E.config.motos = ['TOR92H', 'TOR93H', 'TOR96H']; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 function guardar(){
@@ -448,32 +464,36 @@ const inicioPlan = () => { const pd = E.config.planDeudas, hoy = mesDe(hoyISO())
 // Simula mes a mes. conPlan=false: solo las cuotas mínimas (para comparar).
 function simularDeudas(conPlan){
   const pd = E.config.planDeudas, orden = ordenAvalancha().map(d => d.i), sob = sobranteMes();
-  const ds = E.config.deudas.map(d => ({ nombre: d.nombre, saldo: d.saldo || 0, tasa: d.tasa || 0, cuota: d.cuota || 0, fin: d.saldo > 0 ? null : -1, interes: 0 }));
-  let fondo = pd.fondo || 0, liberado = 0, totInt = 0;
+  const ds = E.config.deudas.map(d => ({ nombre: d.nombre, saldo: d.saldo || 0, tasa: d.tasa || 0, cuota: d.cuota || 0, cobertura: d.cobertura || 0, seguros: d.seguros || 0, ajeno: d.ajenoSaldo > 0 ? d.ajenoSaldo : null, fin: d.saldo > 0 ? null : -1, interes: 0 }));
+  let fondo = pd.fondo || 0, liberado = 0, totInt = 0, menos = 0; // menos: cuotas que te tocan de más cuando otra persona deja de aportar
   const meses = [], inicio = inicioPlan();
   for (let k = 0; k < 600 && ds.some(d => d.saldo > 0); k++) {
     let intMes = 0, libera = 0;
     ds.forEach(d => {
       if (d.saldo <= 0) return;
-      const int = d.saldo * d.tasa; d.saldo += int; d.interes += int; intMes += int;
-      d.saldo -= Math.min(d.cuota, d.saldo);
+      // cobertura: lo que paga el Gobierno (subsidio de tasa); seguros: se suman al saldo cada mes. Al banco le llega cuota + cobertura.
+      const int = d.saldo * d.tasa; d.saldo += int + d.seguros; d.interes += int; intMes += int;
+      d.saldo -= Math.min(d.cuota + d.cobertura, d.saldo);
+      // ajeno: parte del saldo que paga otra persona con su aporte (cobertura). Cuando la termina, tú pagas la cuota completa.
+      if (d.ajeno != null) { d.ajeno = d.ajeno * (1 + d.tasa) - d.cobertura; if (d.ajeno < 1) { d.ajeno = null; d.cuota += d.cobertura; menos += d.cobertura; d.cobertura = 0; d.cambioCuota = k; } }
       if (d.saldo < 1) { d.saldo = 0; d.fin = k; libera += d.cuota; }
     });
     let aFondo = 0, extra = 0;
     if (conPlan) {
       const disp = Math.max(0, sob);
       if (fondo < (pd.fondoMeta || 0)) { aFondo = Math.min(disp, pd.fondoMeta - fondo); fondo += aFondo; }
-      extra = Math.max(0, Math.min(pd.extra || 0, disp - aFondo)) + liberado;
+      extra = Math.max(0, Math.min(pd.extra || 0, disp - aFondo) + liberado - menos);
     }
     let resto = extra; const abonos = [];
     for (const i of orden) {
       const d = ds[i]; if (resto < 1) break; if (d.saldo <= 0) continue;
-      const a = Math.min(resto, d.saldo); d.saldo -= a; resto -= a; abonos.push({ nombre: d.nombre, valor: a });
+      const a = Math.min(resto, d.saldo - (d.ajeno || 0)); if (a < 1) continue; d.saldo -= a; resto -= a; abonos.push({ nombre: d.nombre, valor: a });
       if (d.saldo < 1) { d.saldo = 0; d.fin = k; libera += d.cuota; }
     }
+    ds.forEach(d => { if (d.ajeno != null && d.saldo > 0 && d.saldo - d.ajeno < 1 && !d.finPropio) d.finPropio = k; });
     if (conPlan) liberado += libera;
     totInt += intMes;
-    meses.push({ mes: sumarMes(inicio, k), aFondo, abonos, abono: extra - resto, saldo: ds.reduce((a, d) => a + d.saldo, 0), interes: intMes });
+    meses.push({ mes: sumarMes(inicio, k), aFondo, abonos, abono: extra - resto, saldo: ds.reduce((a, d) => a + Math.max(0, d.saldo - (d.ajeno || 0)), 0), interes: intMes });
   }
   return { meses, ds, totInt, inicio, termina: ds.every(d => d.saldo <= 0) };
 }
@@ -487,7 +507,7 @@ function planDeudasMes(m){
 }
 // Revisa que saldo, cuota y tasa cuadren con las cuotas que faltan. No corrige nada: solo avisa.
 function revisarDeuda(d, mesesBase){
-  if (d.saldo > 0 && d.saldo * (d.tasa || 0) >= d.cuota) return `Con esta cuota no alcanza ni para los intereses (${fmt(d.saldo * d.tasa)} al mes), así que el saldo nunca bajaría. Revisa el saldo, la cuota y la tasa con tu extracto.`;
+  if (d.saldo > 0 && d.saldo * (d.tasa || 0) + (d.seguros || 0) >= d.cuota + (d.cobertura || 0)) return `Con esta cuota no alcanza ni para los intereses (${fmt(d.saldo * d.tasa)} al mes), así que el saldo nunca bajaría. Revisa el saldo, la cuota y la tasa con tu extracto.`;
   if (!d.cuotasTotales) return '';
   const faltan = d.cuotasTotales - d.cuotasPagadas;
   if (mesesBase == null || Math.abs(mesesBase - faltan) <= Math.max(3, faltan * 0.25)) return '';
@@ -527,8 +547,8 @@ function vDeudas(){
   orden.forEach((d, n) => {
     const fp = P.ds[d.i].fin, fb = B.ds[d.i].fin, aviso = revisarDeuda(d, fb == null ? null : fb + 1);
     h += `<div class="row" style="align-items:flex-start"><div class="l" style="flex:1"><div><b>${n + 1}.</b> ${esc(d.nombre)} ${n === 0 ? '<span class="pill ok">abonando</span>' : ''}</div>
-      <small>Tasa ${pctTasa(d.tasa)} mes · cuota ${fmt(d.cuota)} · se paga en <b>${fp != null ? mesCorto(sumarMes(P.inicio, fp)) : 'más de 50 años'}</b>${fb !== fp ? ` (sin plan: ${fb != null ? mesCorto(sumarMes(B.inicio, fb)) : 'nunca'})` : ''}</small>
-      ${aviso ? `<div class="alerta warn" style="white-space:normal;margin:6px 0 0;font-size:13px;padding:8px 10px">⚠️ ${aviso}</div>` : ''}</div><b>${fmt(d.saldo)}</b></div>`;
+      <small>Tasa ${pctTasa(d.tasa)} mes · cuota ${fmt(d.cuota)}${d.cobertura ? ` + ${fmt(d.cobertura)} que paga ${esc(d.coberturaDe || 'la cobertura del Gobierno')}` : ''}${d.ajenoSaldo ? ` (hasta cubrir sus ${fmt(d.ajenoSaldo)}${B.ds[d.i].cambioCuota != null ? `, más o menos en ${mesCorto(sumarMes(B.inicio, B.ds[d.i].cambioCuota))}; desde ahí te toca la cuota completa de ${fmt(d.cuota + d.cobertura)}` : ''})` : ''} · se paga en <b>${fp != null ? mesCorto(sumarMes(P.inicio, fp)) : 'más de 50 años'}</b>${fb !== fp ? ` (sin plan: ${fb != null ? mesCorto(sumarMes(B.inicio, fb)) : 'nunca'})` : ''}</small>
+      ${aviso ? `<div class="alerta warn" style="white-space:normal;margin:6px 0 0;font-size:13px;padding:8px 10px">⚠️ ${aviso}</div>` : ''}</div><div style="text-align:right"><b>${fmt(d.saldo - (d.ajenoSaldo || 0))}</b>${d.ajenoSaldo ? `<small style="display:block">tu parte de ${fmt(d.saldo)}</small>` : ''}</div></div>`;
   });
   E.config.deudas.filter(d => !(d.saldo > 0)).forEach(d => h += `<div class="row"><div class="l"><div>✓ ${esc(d.nombre)}</div><small>Pagada</small></div><b class="pos">$ 0</b></div>`);
   h += `<p class="ayuda">Cuando una deuda se termina, su cuota se suma al abono de la siguiente (efecto bola de nieve).</p></div>`;
@@ -553,6 +573,7 @@ function vDeudas(){
       <div style="display:flex;gap:6px"><div style="flex:1.4"><label>Saldo</label><input inputmode="numeric" value="${fmt(d.saldo)}" onchange="editarDeuda(${n}, 'saldo', this.value)"></div>
       <div style="flex:1.2"><label>Cuota</label><input inputmode="numeric" value="${fmt(d.cuota)}" onchange="editarDeuda(${n}, 'cuota', this.value)"></div>
       <div style="flex:.8"><label>Tasa %</label><input inputmode="decimal" value="${(Math.round((d.tasa || 0) * 10000) / 100).toLocaleString('es-CO')}" onchange="editarDeuda(${n}, 'tasa', this.value)"></div></div>
+      ${d.cobertura || d.seguros ? `<div style="display:flex;gap:6px"><div style="flex:1"><label>Aporte de ${esc(d.coberturaDe || 'Gobierno')}</label><input inputmode="numeric" value="${fmt(d.cobertura)}" onchange="editarDeuda(${n}, 'cobertura', this.value)"></div><div style="flex:1"><label>Seguros al mes</label><input inputmode="numeric" value="${fmt(d.seguros)}" onchange="editarDeuda(${n}, 'seguros', this.value)"></div></div>` : ''}
       ${d.cuotasTotales ? `<div style="display:flex;gap:6px"><div style="flex:1"><label>Cuotas pagadas</label><input inputmode="numeric" value="${d.cuotasPagadas}" onchange="editarDeuda(${n}, 'cuotasPagadas', this.value)"></div><div style="flex:1"><label>Cuotas totales</label><input inputmode="numeric" value="${d.cuotasTotales}" onchange="editarDeuda(${n}, 'cuotasTotales', this.value)"></div></div>` : ''}</div>`).join('')}
   </details></div>`;
   return h;
@@ -1073,7 +1094,7 @@ function fusionar(a, b){
   r.ts = { ...ta }; for (const [k, v] of Object.entries(tb)) if (v > (r.ts[k] || 0)) r.ts[k] = v;
   if (gana('config') === 'b') r.config = copia(b.config);
   if (gana('inicio') === 'b') r.ahorroInicio = b.ahorroInicio;
-  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.migAylin2 = a.migAylin2 || b.migAylin2; r.migElver = a.migElver || b.migElver; r.migHipo = a.migHipo || b.migHipo; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
+  r.migPagosMotos = a.migPagosMotos || b.migPagosMotos; r.migAylin2 = a.migAylin2 || b.migAylin2; r.migElver = a.migElver || b.migElver; r.migHipo = a.migHipo || b.migHipo; r.migHipo2 = a.migHipo2 || b.migHipo2; r.migCartera = a.migCartera || b.migCartera; r.ahorroInicioFijado = a.ahorroInicioFijado || b.ahorroInicioFijado;
   const ah = {};
   for (const k of new Set([...Object.keys(a.ahorro || {}), ...Object.keys(b.ahorro || {})])) { const v = elegir('a:' + k, (a.ahorro || {})[k], (b.ahorro || {})[k]); if (v) ah[k] = v; }
   r.ahorro = ah;
@@ -1100,7 +1121,7 @@ function alRecibir(snap){
   if (!remoto) { if (E && E.config) { SYNC.prev = null; subir(); if (primera && document.querySelector('nav').style.display === 'none') arrancar(); } else bienvenida(); return; }
   SYNC.remoto = remoto;
   const antes = estable(E), estabaVacio = !(E && E.config);
-  E = fusionar(E, remoto); migrarElver(E); migrarHipo(E); SYNC.prev = copia(E); guardarLocal();
+  E = fusionar(E, remoto); migrarElver(E); migrarHipo(E); migrarHipo2(E); migrarCartera(E); SYNC.prev = copia(E); guardarLocal();
   if (estable(E) !== estable(remoto)) programarSubida();
   if (estabaVacio || document.querySelector('nav').style.display === 'none') arrancar(estabaVacio);
   else if (estable(E) !== antes) { render(); if (!primera) toast('🔄 Actualizado desde el otro teléfono'); }
