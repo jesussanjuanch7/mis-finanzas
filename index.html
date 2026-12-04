@@ -280,10 +280,10 @@ async function notificar(titulo, cuerpo){
 }
 function render(){
   $('#mesTxt').textContent = nombreMes(mes);
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (vista === 'editar' ? 'mas' : vista === 'deudas' ? 'pagos' : vista)));
-  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más', editar: 'Categorías', motos: 'Motos', deudas: 'Plan de deudas' };
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (vista === 'editar' ? 'mas' : vista === 'deudas' ? 'pagos' : vista === 'cuadre' ? 'inicio' : vista)));
+  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más', editar: 'Categorías', motos: 'Motos', deudas: 'Plan de deudas', cuadre: 'Cuadre de caja' };
   $('#titulo').textContent = T[vista];
-  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas, editar: vEditar, motos: vMotos, deudas: vDeudas })[vista]();
+  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas, editar: vEditar, motos: vMotos, deudas: vDeudas, cuadre: vCuadre })[vista]();
   if (render.ult !== vista) window.scrollTo(0, 0);
   render.ult = vista;
 }
@@ -315,6 +315,8 @@ function vInicio(){
     <div class="kpi"><small>Saldo disponible</small><b class="${ing - gas - ahM >= 0 ? 'pos' : 'neg'}">${fmt(ing - gas - ahM)}</b></div>
   </div><p class="ayuda" style="margin:8px 0 0">Saldo = ingresos − gastos − ahorro · Presupuesto del hogar usado: ${Math.round(gasH / (presuTotal() || 1) * 100)}%</p><div class="bar"><i class="${estadoPct(gasH / presuTotal())}" style="width:${Math.min(100, gasH / presuTotal() * 100)}%"></i></div>
   <p class="ayuda">Ingresos esperados del mes: ${fmt(ingresoEsperado())} · Presupuesto: ${fmt(presuTotal())}</p></div>`;
+  const uc = (E.config.cuadres || [])[0];
+  h += `<div class="card" onclick="vista='cuadre';render()" style="cursor:pointer"><h2>💵 Cuadre de caja</h2><div class="row" style="padding:0"><div class="l"><div>${uc ? (Math.abs(uc.dif) < 1 ? '✓ Cuadró' : (uc.dif > 0 ? 'Sobraban ' : 'Faltaban ') + fmt(Math.abs(uc.dif))) : 'Revisa si tu plata cuadra con la app'}</div><small>${uc ? 'Último: ' + fechaCorta(uc.fecha) : 'Cuenta + efectivo vs. saldo de la app'}</small></div><b style="color:var(--brand)">Cuadrar ›</b></div></div>`;
   h += graficosInicio(mes);
   h += `<div class="card"><h2>🐷 Ahorro</h2><div class="kpis"><div class="kpi"><small>Racha</small><b>${A.racha} día${A.racha === 1 ? '' : 's'}</b></div><div class="kpi"><small>Ahorrado total</small><b class="pos">${fmt(A.total)}</b></div></div></div>`;
   h += `<div class="card"><h2>Próximos pagos</h2>${proximos.length ? proximos.map(p => `<div class="row"><div class="l"><div>${esc(p.item)}</div><small>Día ${p.dia} · paga ${esc(p.pagaCon)}</small></div><b>${fmt(p.valor)}</b></div>`).join('') : '<div class="vacio">No hay pagos pendientes con fecha 🎉</div>'}</div>`;
@@ -602,6 +604,48 @@ function deshacerMesDeudas(){
   delete pd.hechos[hoy]; guardar(); toast('Deshecho', 'warn'); render();
 }
 
+// ---------- Cuadre de caja: lo que tienes de verdad (cuenta + efectivo) vs. el saldo de la app ----------
+const fechaCorta = iso => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return `${d} ${MESES[m-1].slice(0, 3)} ${y}`; };
+// Saldo acumulado de la app: todos los ingresos − gastos − ahorro desde que empezaste a registrar.
+const saldoApp = () => E.movimientos.reduce((a, x) => a + (x.tipo === 'ingreso' ? x.valor : -x.valor), 0) - Object.entries(E.ahorro).filter(([k]) => k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
+const ahorroTotal = () => Object.entries(E.ahorro).filter(([k]) => k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
+function vCuadre(){
+  const C = E.config.cuadreUlt || {}, conAh = !!C.conAhorro;
+  const inp = (id, v) => `<input id="${id}" class="monto" style="font-size:24px" inputmode="numeric" placeholder="$ 0" value="${v ? fmt(v) : ''}" oninput="this.value=soloDigitos(this.value)?'$ '+soloDigitos(this.value).toLocaleString('es-CO'):'';calcCuadre()">`;
+  let h = `<button class="btn sec" style="margin:0 0 12px" onclick="vista='inicio';render()">‹ Volver</button>
+  <div class="card"><h2>¿Cuánto tienes hoy?</h2>
+    <label for="cqCuenta">🏦 En la cuenta</label>${inp('cqCuenta', C.cuenta)}
+    <label for="cqEfectivo">💵 En efectivo</label>${inp('cqEfectivo', C.efectivo)}
+    <label class="row" style="margin:12px 0 0;color:var(--text);font-size:15px;border:0"><span>El ahorro diario está dentro de esa plata</span><input type="checkbox" id="cqAhorro" style="width:22px;height:22px;flex:none;-webkit-appearance:checkbox;appearance:checkbox" ${conAh ? 'checked' : ''} onchange="calcCuadre()"></label>
+    <p class="ayuda">Márcalo si el ahorro (${fmt(ahorroTotal())}) no lo tienes guardado aparte.</p></div>
+  <div class="card" id="cqRes"></div>`;
+  const L = E.config.cuadres || [];
+  if (L.length) h += `<div class="card"><h2>Cuadres anteriores</h2>${L.map(c => `<div class="row"><div class="l"><div>${fechaCorta(c.fecha)}</div><small>Cuenta ${fmt(c.cuenta)} · efectivo ${fmt(c.efectivo)} · app ${fmt(c.app)}</small></div><b style="white-space:nowrap" class="${Math.abs(c.dif) < 1 ? 'pos' : 'neg'}">${Math.abs(c.dif) < 1 ? '✓ cuadró' : (c.dif > 0 ? 'sobra ' : 'falta ') + fmt(Math.abs(c.dif))}</b></div>`).join('')}</div>`;
+  setTimeout(calcCuadre, 0);
+  return h;
+}
+function datosCuadre(){
+  const cuenta = soloDigitos($('#cqCuenta').value), efectivo = soloDigitos($('#cqEfectivo').value), conAh = $('#cqAhorro').checked;
+  const app = saldoApp() + (conAh ? ahorroTotal() : 0), real = cuenta + efectivo;
+  return { cuenta, efectivo, conAh, app, real, dif: real - app };
+}
+function calcCuadre(){
+  const el = $('#cqRes'); if (!el) return;
+  const D = datosCuadre(), ok = Math.abs(D.dif) < 1;
+  el.innerHTML = `<h2>Resultado</h2>
+    <div class="row"><span>Tienes (cuenta + efectivo)</span><b>${fmt(D.real)}</b></div>
+    <div class="row"><span>Saldo de la app${D.conAh ? ' + ahorro' : ''}</span><b>${fmt(D.app)}</b></div>
+    <div class="row"><span><b>${ok ? 'Cuadra' : D.dif > 0 ? 'Te sobra' : 'Te falta'}</b></span><b class="${ok ? 'pos' : 'neg'}" style="font-size:20px">${ok ? '✓' : fmt(Math.abs(D.dif))}</b></div>
+    <p class="ayuda">${ok ? '¡Todo registrado! 🎉' : D.dif > 0 ? 'Tienes más de lo que dice la app: puede faltar registrar un ingreso, o registraste un gasto de más.' : 'Tienes menos de lo que dice la app: seguramente hay gastos sin registrar. Repasa los Movimientos y regístralos con el botón +.'}</p>
+    <p class="ayuda">El saldo de la app es todo lo que has registrado desde el principio: ingresos − gastos − ahorro (incluye las motos).</p>
+    <button class="btn" onclick="guardarCuadre()">Guardar este cuadre</button>`;
+}
+function guardarCuadre(){
+  const D = datosCuadre(); if (!D.real) return toast('Escribe cuánto tienes', 'warn');
+  E.config.cuadreUlt = { cuenta: D.cuenta, efectivo: D.efectivo, conAhorro: D.conAh };
+  E.config.cuadres = [{ fecha: hoyISO(), cuenta: D.cuenta, efectivo: D.efectivo, app: D.app, dif: D.dif }].concat((E.config.cuadres || []).filter(c => c.fecha !== hoyISO())).slice(0, 30);
+  guardar(); toast(Math.abs(D.dif) < 1 ? 'Cuadre guardado ✓ Todo cuadra' : 'Cuadre guardado'); render();
+}
 function vAhorro(){
   const A = ahorroResumen(), m = mes, n = diasDelMes(m), hoy = hoyISO();
   const [y, mm] = m.split('-').map(Number);
@@ -748,6 +792,8 @@ function vMas(){
   <div class="card"><h2>Avisos</h2><p class="ayuda" style="margin-top:0">Permite las notificaciones para recibir el aviso cuando te pases del presupuesto.</p>
     <button class="btn sec" onclick="pedirPermiso()">🔔 Activar notificaciones</button>
     <button class="btn sec" onclick="calendario()">📲 Recordatorios de pagos y ahorro en el Calendario</button></div>
+  <div class="card"><h2>💵 Cuadre de caja</h2><p class="ayuda" style="margin-top:0">Escribe cuánto tienes en la cuenta y en efectivo y mira si cuadra con el saldo de la app.</p>
+    <button class="btn sec" onclick="vista='cuadre';render()">Hacer cuadre</button></div>
   <div class="card"><h2>Categorías e ingresos</h2><p class="ayuda" style="margin-top:0">Agrega, cambia o borra categorías de gasto, conceptos, su presupuesto y tus fuentes de ingreso.</p>
     <button class="btn" onclick="vista='editar';render()">✏️ Editar categorías e ingresos</button></div>
   <div class="card"><h2>Ahorro diario</h2><label for="cfgAhorro">Valor por día</label><input id="cfgAhorro" inputmode="numeric" value="${E.config.ahorroDiario.toLocaleString('es-CO')}">
