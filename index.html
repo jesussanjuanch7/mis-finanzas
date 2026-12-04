@@ -397,6 +397,7 @@ function vMovs(){
   }
   return h + '</div>';
 }
+const presuAbiertas = new Set(); // categorías desplegadas (se recuerdan mientras la app esté abierta)
 function vPresu(){
   let h = '';
   for (const c of Object.keys(E.config.presupuesto)) {
@@ -407,6 +408,12 @@ function vPresu(){
       const gs = gastado(mes, c, s);
       h += `<div class="row"><div class="l"><div>${esc(s)}</div><small>${fmt(gs)} de ${fmt(v)}</small></div>${gs > v ? '<span class="pill bad">Excedido</span>' : gs === v && gs ? '<span class="pill ok">✓ Completado</span>' : gs >= v * 0.8 && gs ? '<span class="pill warn">Casi</span>' : ''}</div>`;
     }
+    // Desplegable con los movimientos de la categoría en el mes
+    const L = movsMes(mes).filter(x => x.tipo === 'gasto' && x.cat === c).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
+    h += `<details ${presuAbiertas.has(c) ? 'open' : ''} ontoggle="this.open ? presuAbiertas.add(this.dataset.c) : presuAbiertas.delete(this.dataset.c)" data-c="${esc(c)}" style="margin-top:6px;border-top:1px solid var(--line);padding-top:8px">
+      <summary style="color:var(--brand);font-weight:600;font-size:14px;cursor:pointer">Ver movimientos (${L.length})</summary>
+      ${L.length ? L.map(x => `<div class="row"><div class="l" style="flex:1"><div>${esc(x.sub)}</div><small>${fechaCorta(x.fecha)}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
+        <div style="display:flex;align-items:center;gap:4px"><b class="neg">−${fmt(x.valor)}</b><button class="borrar" onclick="editarMov(${x.id})" aria-label="Editar">✏️</button></div></div>`).join('') : '<div class="vacio">Sin movimientos en este mes.</div>'}</details>`;
     h += '</div>';
   }
   return h;
