@@ -1,6 +1,6 @@
 # Mis Finanzas
 
-App personal de finanzas para iPhone (web app instalable): gastos e ingresos, presupuesto con alertas, plan de pagos del mes con recordatorios en el Calendario, ahorro diario obligatorio y exportación a Excel con dashboard.
+App personal de finanzas para iPhone (web app instalable): gastos e ingresos, presupuesto con alertas, plan de pagos del mes con recordatorios en el Calendario, buscador de movimientos con subtotal y exportación a Excel con dashboard.
 
 Este repositorio solo tiene el código. Las cifras personales no están aquí: se cargan desde un archivo la primera vez y se guardan solo en el teléfono.
 

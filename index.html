@@ -78,9 +78,6 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
 .toast.ok{background:var(--ok);color:#fff} .toast.warn{background:var(--warn);color:#fff} .toast.bad{background:var(--bad);color:#fff}
 .grande{font-size:40px;font-weight:800;text-align:center;margin:4px 0}
 .centro{text-align:center;color:var(--muted);font-size:14px}
-.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px}
-.dias div{aspect-ratio:1;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;background:var(--line);color:var(--muted)}
-.dias .si{background:var(--ok);color:#fff} .dias .no{background:var(--bad-soft);color:var(--bad)} .dias .hoy{outline:2px solid var(--brand)}
 .vacio{color:var(--muted);text-align:center;padding:16px 0;font-size:14px}
 .borrar{border:0;background:none;color:var(--muted);font-size:18px;padding:4px 6px}
 .ayuda{font-size:13px;color:var(--muted);margin:6px 0 0}
@@ -104,7 +101,6 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
   <button data-v="presu"><span>📊</span>Presup.</button>
   <button data-v="pagos"><span>📅</span>Pagos</button>
   <button data-v="motos"><span>🏍️</span>Motos</button>
-  <button data-v="ahorro"><span>🐷</span>Ahorro</button>
   <button data-v="mas"><span>⚙️</span>Más</button>
 </nav>
 
@@ -133,13 +129,6 @@ input.monto{font-size:28px;font-weight:700;text-align:center}
   <button class="btn sec" id="moCancelar">Cancelar</button>
 </div></div>
 
-<div class="modal" id="mAhorro"><div class="hoja">
-  <h3>🐷 Ahorro de hoy</h3>
-  <p id="mAhorroTxt"></p>
-  <button class="btn" id="aSi">Sí, ya lo aparté</button>
-  <button class="btn sec" id="aLuego">Todavía no, recuérdame</button>
-</div></div>
-
 <div class="toast" id="toast"></div>
 
 <script src="firebase-config.js"></script>
@@ -166,18 +155,15 @@ function estadoDesdeArchivo(D){
   if (!D.ingresos || !D.presupuesto || !D.planDePagos) throw new Error('formato');
   return {
     version: 1,
-    config: { ingresos: D.ingresos, presupuesto: D.presupuesto, planDePagos: D.planDePagos, deudas: D.deudas || [], motos: D.motos || ['TOR92H', 'TOR93H', 'TOR96H'], ahorroDiario: D.ahorroDiarioPropuesto || D.ahorroDiario || 3000 },
+    config: { ingresos: D.ingresos, presupuesto: D.presupuesto, planDePagos: D.planDePagos, deudas: D.deudas || [], motos: D.motos || ['TOR92H', 'TOR93H', 'TOR96H'] },
     movimientos: [],
-    pagos: {},          // { 'AAAA-MM': { item: idMovimiento } }
-    ahorro: {},         // { 'AAAA-MM-DD': valor }
-    ahorroInicio: hoyISO() < '2026-12-01' ? '2026-12-01' : hoyISO()
+    pagos: {}           // { 'AAAA-MM': { item: idMovimiento } }
   };
 }
 let E = null;
 try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
-// Ajuste pedido: el ahorro arranca el 1 de diciembre de 2026 (solo una vez; luego se cambia en Más).
-// Ajuste pedido el 1 dic 2026: Prepagada Aylin y el ahorro los paga Motos.
-if (E && E.config && !E.migPagosMotos) { const pa = E.config.planDePagos.find(x => x.item === 'Prepagada Aylin'); if (pa) pa.pagaCon = 'Motos'; E.config.ahorroPagaCon = 'Motos'; E.migPagosMotos = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
+// Ajuste pedido el 1 dic 2026: Prepagada Aylin la paga Motos.
+if (E && E.config && !E.migPagosMotos) { const pa = E.config.planDePagos.find(x => x.item === 'Prepagada Aylin'); if (pa) pa.pagaCon = 'Motos'; E.migPagosMotos = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 // Ajuste pedido el 1 dic 2026: el salario de Aylin llega en dos pagos de 1.500.000, cada uno con sus pagos (como en el Excel).
 function dividirAylin(X){
   if (!X || !X.config || X.migAylin2) return;
@@ -185,7 +171,6 @@ function dividirAylin(X){
   if (i >= 0) X.config.ingresos.splice(i, 1, { fuente: 'Aylin 1er pago', concepto: 'Salario Aylin (1er pago)', valor: 1500000 }, { fuente: 'Aylin 2do pago', concepto: 'Salario Aylin (2do pago)', valor: 1500000 });
   const primero = ['Libre inversión Davivienda', 'Compra cartera', 'Seguro carro'];
   X.config.planDePagos.forEach(p => { if (p.pagaCon === 'Aylin') p.pagaCon = primero.includes(p.item) ? 'Aylin 1er pago' : 'Aylin 2do pago'; });
-  if (X.config.ahorroPagaCon === 'Aylin') X.config.ahorroPagaCon = 'Aylin 2do pago';
   X.migAylin2 = true;
 }
 if (E && E.config && !E.migAylin2) { dividirAylin(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
@@ -226,7 +211,6 @@ function migrarHipo(X){
 }
 if (E && E.config && (!E.migElver || !E.migHipo || !E.migHipo2 || !E.migCartera)) { migrarElver(E); migrarHipo(E); migrarHipo2(E); migrarCartera(E); try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 if (E && E.config && !E.config.motos) { E.config.motos = ['TOR92H', 'TOR93H', 'TOR96H']; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
-if (E && E.config && !E.ahorroInicioFijado) { E.ahorroInicio = '2026-12-01'; E.ahorroInicioFijado = true; try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) {} }
 function guardar(){
   if (SYNC.user && E) { marcarCambios(); SYNC.prev = copia(E); }
   guardarLocal();
@@ -246,27 +230,8 @@ const totalTipo = (m, t) => movsMes(m).filter(x => x.tipo === t).reduce((a, x) =
 const ingresoEsperado = () => E.config.ingresos.reduce((a, x) => a + x.valor, 0);
 // Exactamente el 100% = completado (bien). Solo es alerta cuando se supera el presupuesto.
 function estadoPct(p){ return p > 1 ? 'bad' : p >= 1 ? 'ok' : p >= 0.8 ? 'warn' : 'ok'; }
-function ahorroResumen(){
-  const hoy = hoyISO();
-  let racha = 0;
-  const d = new Date();
-  if (!E.ahorro[hoy]) d.setDate(d.getDate() - 1); // hoy aún tiene tiempo
-  for (;;) {
-    const iso = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-    if (iso < E.ahorroInicio || !E.ahorro[iso]) break;
-    racha++; d.setDate(d.getDate() - 1);
-  }
-  let total = Object.entries(E.ahorro).filter(([k]) => k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
-  // Días sin ahorrar desde el inicio hasta ayer = deuda de ahorro
-  let faltan = 0; const f = new Date(E.ahorroInicio + 'T12:00');
-  while (true) {
-    const iso = `${f.getFullYear()}-${pad(f.getMonth()+1)}-${pad(f.getDate())}`;
-    if (iso >= hoy) break;
-    if (!E.ahorro[iso]) faltan++;
-    f.setDate(f.getDate() + 1);
-  }
-  return { racha, total, faltan, deuda: faltan * E.config.ahorroDiario, hoyListo: !!E.ahorro[hoy] || hoy < E.ahorroInicio };
-}
+// Los pagos con fecha anteriores a esta no cuentan como vencidos (la app se empezó a usar el 1 dic 2026).
+const INICIO_APP = '2026-12-01';
 
 // ---------- UI general ----------
 let tId;
@@ -281,9 +246,9 @@ async function notificar(titulo, cuerpo){
 function render(){
   $('#mesTxt').textContent = nombreMes(mes);
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (vista === 'editar' ? 'mas' : vista === 'deudas' ? 'pagos' : vista === 'cuadre' ? 'inicio' : vista)));
-  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', ahorro: 'Ahorro', mas: 'Más', editar: 'Categorías', motos: 'Motos', deudas: 'Plan de deudas', cuadre: 'Cuadre de caja' };
+  const T = { inicio: 'Inicio', movs: 'Movimientos', presu: 'Presupuesto', pagos: 'Plan de pagos', mas: 'Más', editar: 'Categorías', motos: 'Motos', deudas: 'Plan de deudas', cuadre: 'Cuadre de caja' };
   $('#titulo').textContent = T[vista];
-  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, ahorro: vAhorro, mas: vMas, editar: vEditar, motos: vMotos, deudas: vDeudas, cuadre: vCuadre })[vista]();
+  $('#vista').innerHTML = ({ inicio: vInicio, movs: vMovs, presu: vPresu, pagos: vPagos, mas: vMas, editar: vEditar, motos: vMotos, deudas: vDeudas, cuadre: vCuadre })[vista]();
   if (render.ult !== vista) window.scrollTo(0, 0);
   render.ult = vista;
 }
@@ -294,31 +259,27 @@ $('#mesSig').onclick = () => cambiarMes(1);
 
 // ---------- Vistas ----------
 function vInicio(){
-  const ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto'), A = ahorroResumen();
+  const ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto');
   const gasH = movsMes(mes).filter(x => x.tipo === 'gasto' && !x.motos).reduce((a, x) => a + x.valor, 0); // gastos del hogar (sin los del negocio de motos)
   const alertas = Object.keys(E.config.presupuesto).map(c => ({ c, g: gastado(mes, c), p: presuCat(c) })).filter(x => x.p && x.g / x.p >= 0.8 && x.g !== x.p);
   const hoyDia = new Date().getDate(), esMesActual = mes === mesDe(hoyISO());
   const pend = E.config.planDePagos.filter(p => p.dia && !(E.pagos[mes] || {})[p.item]);
   const proximos = pend.filter(p => !esMesActual || p.dia >= hoyDia).sort((a, b) => a.dia - b.dia).slice(0, 4);
-  const vencidos = esMesActual ? pend.filter(p => p.dia < hoyDia && `${mes}-${pad(p.dia)}` >= E.ahorroInicio) : [];
+  const vencidos = esMesActual ? pend.filter(p => p.dia < hoyDia && `${mes}-${pad(p.dia)}` >= INICIO_APP) : [];
   let h = '';
   const AV = avisos();
-  if (AV.ahorro && esMesActual && !A.hoyListo) h += `<div class="alerta warn">🐷 Aún no apartas el ahorro de hoy (${fmt(E.config.ahorroDiario)}). <a href="#" onclick="abrirAhorro();return false">Registrarlo</a></div>`;
-  if (AV.deuda && A.deuda) h += `<div class="alerta bad">Debes ${fmt(A.deuda)} de ahorro (${A.faltan} día${A.faltan > 1 ? 's' : ''} sin ahorrar). Ponte al día en la pestaña Ahorro.</div>`;
   if (AV.vencidos && vencidos.length) h += `<div class="alerta bad" onclick="vista='pagos';render()">⚠️ ${vencidos.length === 1 ? 'Tienes 1 pago vencido' : `Tienes ${vencidos.length} pagos vencidos`} sin marcar (${fmt(vencidos.reduce((a, p) => a + p.valor, 0))}): ${vencidos.slice(0, 3).map(p => esc(p.item)).join(', ')}${vencidos.length > 3 ? ' y ' + (vencidos.length - 3) + ' más' : ''}. Toca para revisarlos.</div>`;
   if (AV.presupuesto) alertas.forEach(a => h += `<div class="alerta ${estadoPct(a.g / a.p)}">${a.g > a.p ? '🚨 Te pasaste' : '⚠️ Vas en ' + Math.round(a.g / a.p * 100) + '%'} del presupuesto de ${esc(a.c)}: ${fmt(a.g)} de ${fmt(a.p)}.</div>`);
-  const ahM = ahorroDelMes(mes);
   h += `<div class="card"><h2>Resumen de ${nombreMes(mes)}</h2><div class="kpis">
     <div class="kpi"><small>Ingresos</small><b class="pos">${fmt(ing)}</b></div>
     <div class="kpi"><small>Gastos</small><b class="neg">${fmt(gas)}</b></div>
-    <div class="kpi"><small>Ahorrado este mes</small><b>${fmt(ahM)}</b></div>
-    <div class="kpi"><small>Saldo disponible</small><b class="${ing - gas - ahM >= 0 ? 'pos' : 'neg'}">${fmt(ing - gas - ahM)}</b></div>
-  </div><p class="ayuda" style="margin:8px 0 0">Saldo = ingresos − gastos − ahorro · Presupuesto del hogar usado: ${Math.round(gasH / (presuTotal() || 1) * 100)}%</p><div class="bar"><i class="${estadoPct(gasH / presuTotal())}" style="width:${Math.min(100, gasH / presuTotal() * 100)}%"></i></div>
+    <div class="kpi"><small>Gastos del hogar</small><b>${fmt(gasH)}</b></div>
+    <div class="kpi"><small>Saldo disponible</small><b class="${ing - gas >= 0 ? 'pos' : 'neg'}">${fmt(ing - gas)}</b></div>
+  </div><p class="ayuda" style="margin:8px 0 0">Saldo = ingresos − gastos · Presupuesto del hogar usado: ${Math.round(gasH / (presuTotal() || 1) * 100)}%</p><div class="bar"><i class="${estadoPct(gasH / presuTotal())}" style="width:${Math.min(100, gasH / presuTotal() * 100)}%"></i></div>
   <p class="ayuda">Ingresos esperados del mes: ${fmt(ingresoEsperado())} · Presupuesto: ${fmt(presuTotal())}</p></div>`;
   const uc = (E.config.cuadres || [])[0];
   h += `<div class="card" onclick="vista='cuadre';render()" style="cursor:pointer"><h2>💵 Cuadre de caja</h2><div class="row" style="padding:0"><div class="l"><div>${uc ? (Math.abs(uc.dif) < 1 ? '✓ Cuadró' : (uc.dif > 0 ? 'Sobraban ' : 'Faltaban ') + fmt(Math.abs(uc.dif))) : 'Revisa si tu plata cuadra con la app'}</div><small>${uc ? 'Último: ' + fechaCorta(uc.fecha) : 'Cuenta + efectivo vs. saldo de la app'}</small></div><b style="color:var(--brand)">Cuadrar ›</b></div></div>`;
   h += graficosInicio(mes);
-  h += `<div class="card"><h2>🐷 Ahorro</h2><div class="kpis"><div class="kpi"><small>Racha</small><b>${A.racha} día${A.racha === 1 ? '' : 's'}</b></div><div class="kpi"><small>Ahorrado total</small><b class="pos">${fmt(A.total)}</b></div></div></div>`;
   h += `<div class="card"><h2>Próximos pagos</h2>${proximos.length ? proximos.map(p => `<div class="row"><div class="l"><div>${esc(p.item)}</div><small>Día ${p.dia} · paga ${esc(p.pagaCon)}</small></div><b>${fmt(p.valor)}</b></div>`).join('') : '<div class="vacio">No hay pagos pendientes con fecha 🎉</div>'}</div>`;
   return h;
 }
@@ -344,15 +305,14 @@ function graficosInicio(m){
   const porFuente = {};
   M.filter(x => x.tipo === 'ingreso').forEach(x => { const k = x.motos ? 'Ganancia motos' : x.cat; porFuente[k] = (porFuente[k] || 0) + x.valor; });
   const filasI = Object.entries(porFuente).map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v);
-  // 3) Saldo acumulado día a día (ingresos − gastos − ahorro)
+  // 3) Saldo acumulado día a día (ingresos − gastos)
   const esActual = m === mesDe(hoyISO()), n = esActual ? new Date().getDate() : diasDelMes(m);
   const neto = Array(n + 1).fill(0);
   M.forEach(x => { const d = Number(x.fecha.slice(8)); if (d <= n) neto[d] += x.tipo === 'ingreso' ? x.valor : -x.valor; });
-  Object.entries(E.ahorro).forEach(([k, v]) => { if (mesDe(k) === m && k >= E.ahorroInicio) { const d = Number(k.slice(8)); if (d <= n) neto[d] -= v; } });
   const serie = []; let acc = 0; for (let d = 1; d <= n; d++) { acc += neto[d]; serie.push({ d, v: acc }); }
   let h = `<div class="card"><h2>📊 ¿En qué se va la plata?</h2>${filasG.some(f => f.v) ? barrasH(filasG, true) + '<p class="ayuda" style="margin-top:10px">La rayita marca el presupuesto de cada categoría.</p>' : '<div class="vacio">Aún no hay gastos este mes.</div>'}</div>`;
   if (filasI.length) h += `<div class="card"><h2>💰 Ingresos por fuente</h2>${barrasH(filasI, false)}</div>`;
-  if (serie.length > 1) h += `<div class="card"><h2>📈 Saldo del mes, día a día</h2>${lineaSaldo(serie, m)}<p class="ayuda">Ingresos − gastos − ahorro, acumulado. Toca la línea para ver cada día.</p></div>`;
+  if (serie.length > 1) h += `<div class="card"><h2>📈 Saldo del mes, día a día</h2>${lineaSaldo(serie, m)}<p class="ayuda">Ingresos − gastos, acumulado. Toca la línea para ver cada día.</p></div>`;
   return h;
 }
 function lineaSaldo(serie, m){
@@ -386,13 +346,47 @@ function tipSaldo(ev){
 }
 function ocultarTip(){ const t = $('#tipSaldo'); if (t) t.style.display = 'none'; const s = $('#grafSaldo svg'); if (s) { s.querySelector('#tipLinea').style.display = 'none'; s.querySelector('#tipPunto').style.display = 'none'; } }
 
+// Buscador de movimientos: filtra por concepto, categoría, nota, moto o valor y muestra el subtotal de lo encontrado.
+let busqueda = '', buscarTodos = false;
+const normalizar = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function coincide(x, palabras){
+  const texto = normalizar([x.sub, x.cat, x.nota, x.moto, x.motos ? 'motos' : '', x.tipo === 'gasto' ? 'gasto' : 'ingreso', x.fecha].join(' '));
+  const valor = String(x.valor);
+  return palabras.every(w => texto.includes(w) || (/^[\d.,$ ]+$/.test(w) && w.replace(/\D/g, '') && valor.includes(w.replace(/\D/g, ''))));
+}
 function vMovs(){
-  const L = movsMes(mes).slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
-  if (!L.length) return '<div class="card"><div class="vacio">Aún no hay movimientos este mes.<br>Toca + para registrar el primero.</div></div>';
-  let h = '<div class="card">', dia = '';
+  return `<div class="card" style="padding:10px 12px">
+    <input type="search" id="movBuscar" placeholder="🔍 Buscar: mercado, gasolina, TOR92H…" value="${esc(busqueda)}" oninput="buscarMovs(this.value)" autocomplete="off" enterkeyhint="search">
+    <div class="seg" style="margin:8px 0 0"><button class="${buscarTodos ? '' : 'on'}" onclick="alcanceBusqueda(false)">${esc(nombreMes(mes))}</button><button class="${buscarTodos ? 'on' : ''}" onclick="alcanceBusqueda(true)">Todos los meses</button></div>
+  </div><div id="movsRes">${listaMovs()}</div>`;
+}
+function buscarMovs(v){ busqueda = v; const el = $('#movsRes'); if (el) el.innerHTML = listaMovs(); }
+function alcanceBusqueda(todos){
+  buscarTodos = todos;
+  document.querySelectorAll('#vista .seg button').forEach((b, i) => b.classList.toggle('on', (i === 1) === todos));
+  buscarMovs(busqueda);
+}
+function listaMovs(){
+  const palabras = normalizar(busqueda).split(/\s+/).filter(Boolean);
+  const base = buscarTodos ? E.movimientos : movsMes(mes);
+  const L = base.filter(x => !palabras.length || coincide(x, palabras)).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
+  const donde = buscarTodos ? 'en ningún mes' : 'en ' + nombreMes(mes);
+  if (!L.length) return palabras.length
+    ? `<div class="card"><div class="vacio">No hay movimientos con “${esc(busqueda.trim())}” ${donde}.</div></div>`
+    : `<div class="card"><div class="vacio">${buscarTodos ? 'Aún no hay movimientos.' : 'Aún no hay movimientos este mes.'}<br>Toca + para registrar el primero.</div></div>`;
+  let h = '';
+  if (palabras.length) {
+    const gas = L.filter(x => x.tipo === 'gasto').reduce((a, x) => a + x.valor, 0), ing = L.filter(x => x.tipo === 'ingreso').reduce((a, x) => a + x.valor, 0);
+    const soloG = gas && !ing, soloI = ing && !gas, total = soloG ? gas : soloI ? ing : ing - gas;
+    h += `<div class="card" style="text-align:center"><h2>Subtotal de “${esc(busqueda.trim())}”</h2>
+      <div class="grande ${soloG || total < 0 ? 'neg' : 'pos'}" style="font-size:34px">${soloG || total < 0 ? '−' : '+'}${fmt(Math.abs(total))}${!soloG && !soloI ? ' <small style="font-size:14px">(neto)</small>' : ''}</div>
+      <div class="centro">${L.length} movimiento${L.length === 1 ? '' : 's'} · ${buscarTodos ? 'todos los meses' : nombreMes(mes)}</div>
+      ${!soloG && !soloI ? `<div class="kpis" style="margin-top:10px;text-align:left"><div class="kpi"><small>Gastos</small><b class="neg">−${fmt(gas)}</b></div><div class="kpi"><small>Ingresos</small><b class="pos">+${fmt(ing)}</b></div></div><p class="ayuda">Neto = ingresos − gastos.</p>` : ''}</div>`;
+  }
+  h += '<div class="card">'; let dia = '';
   for (const x of L) {
-    if (x.fecha !== dia) { dia = x.fecha; h += `<h2 style="margin-top:8px">${Number(dia.slice(8))} de ${MESES[Number(dia.slice(5, 7)) - 1]}</h2>`; }
-    h += `<div class="row"><div class="l"><div>${x.motos ? '🏍️ ' : ''}${esc(x.motos ? x.sub : x.tipo === 'gasto' ? x.sub : x.cat)}</div><small>${esc(x.tipo === 'gasto' ? x.cat : 'Ingreso')}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
+    if (x.fecha !== dia) { dia = x.fecha; h += `<h2 style="margin-top:8px">${Number(dia.slice(8))} de ${MESES[Number(dia.slice(5, 7)) - 1]}${buscarTodos ? ' ' + dia.slice(0, 4) : ''}</h2>`; }
+    h += `<div class="row"><div class="l"><div>${x.motos ? '🏍️ ' : ''}${esc(x.motos ? x.sub : x.tipo === 'gasto' ? x.sub : x.cat)}</div><small>${esc(x.motos ? (x.moto || GENERAL) : x.tipo === 'gasto' ? x.cat : 'Ingreso')}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div>
       <div style="display:flex;align-items:center;gap:4px"><b class="${x.tipo === 'gasto' ? 'neg' : 'pos'}">${x.tipo === 'gasto' ? '−' : '+'}${fmt(x.valor)}</b><button class="borrar" onclick="editarMov(${x.id})" aria-label="Editar">✏️</button><button class="borrar" onclick="borrarMov(${x.id})" aria-label="Borrar">🗑</button></div></div>`;
   }
   return h + '</div>';
@@ -418,22 +412,21 @@ function vPresu(){
   }
   return h;
 }
-// El ahorro diario aparece en el plan como un ítem "durante el mes", pagado por quien elijas.
-const ahorroDelMes = m => Object.entries(E.ahorro).filter(([k]) => mesDe(k) === m && k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
-const planConAhorro = m => { const pd = E.config.planDeudas, x = pd ? planDeudasMes(m) : null;
-  return E.config.planDePagos.concat([{ item: 'Ahorro diario', valor: E.config.ahorroDiario * diasDelMes(m), dia: null, pagaCon: E.config.ahorroPagaCon || 'Motos', ahorro: true }],
+// Plan del mes: los pagos fijos y, si aplica, el ítem "Plan de deudas".
+const planDelMes = m => { const pd = E.config.planDeudas, x = pd ? planDeudasMes(m) : null;
+  return E.config.planDePagos.concat(
     x && (x.fondo + x.abono) > 0 ? [{ item: 'Plan de deudas', valor: x.fondo + x.abono, dia: null, pagaCon: 'Lo que sobra', deudas: true, hecho: x.hecho }] : []); };
-const pagadores = () => [...new Set(E.config.planDePagos.map(p => p.pagaCon).concat(E.config.ingresos.map(i => i.fuente), [E.config.ahorroPagaCon || 'Motos']))];
+const pagadores = () => [...new Set(E.config.planDePagos.map(p => p.pagaCon).concat(E.config.ingresos.map(i => i.fuente)))];
 function selPagador(p){
   const v = esc(p.item).replace(/'/g, "\\'");
   return `<select style="width:auto;font-size:12px;padding:2px 6px;border-radius:8px;margin-left:4px" onchange="cambiarPagador('${v}', this.value)" aria-label="Quién paga">${pagadores().map(f => `<option ${f === p.pagaCon ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>`;
 }
 function cambiarPagador(item, f){
-  if (item === 'Ahorro diario') E.config.ahorroPagaCon = f; else { const p = E.config.planDePagos.find(x => x.item === item); if (p) p.pagaCon = f; }
+  const p = E.config.planDePagos.find(x => x.item === item); if (p) p.pagaCon = f;
   guardar(); toast(`${item}: ahora lo paga ${f}`); render();
 }
 function vPagos(){
-  const P = E.pagos[mes] || {}, plan = planConAhorro(mes), conFecha = plan.filter(p => p.dia);
+  const P = E.pagos[mes] || {}, plan = planDelMes(mes), conFecha = plan.filter(p => p.dia);
   const hechos = conFecha.filter(p => P[p.item]).length;
   const grupos = {};
   plan.filter(p => !p.deudas).forEach(p => (grupos[p.pagaCon] = grupos[p.pagaCon] || []).push(p));
@@ -447,11 +440,11 @@ function vPagos(){
     h += `<div class="card"><h2>Paga ${esc(f)} · <span class="${pasa ? 'neg' : ''}">${fmt(tot)}</span>${ing ? ' de ' + fmt(ing) : ''}</h2>${pasa ? `<p class="ayuda neg" style="margin-top:-4px">Estos pagos superan el ingreso de ${esc(f)} por ${fmt(tot - ing)}.</p>` : ''}`;
     items.slice().sort((a, b) => (a.dia || 99) - (b.dia || 99)).forEach(p => {
       if (!p.dia) {
-        const g = p.ahorro ? ahorroDelMes(mes) : gastado(mes, catDeSub(p.item), p.item), st = estadoPct(g / (p.valor || 1));
-        h += `<div class="row"><div class="l" style="flex:1"><div>${p.ahorro ? '🐷 ' : ''}${esc(p.item)}</div><small>${p.ahorro ? fmt(E.config.ahorroDiario) + ' al día · llevas ' : 'Durante el mes · llevas '}${fmt(g)} · paga ${selPagador(p)}</small><div class="bar"><i class="${st}" style="width:${Math.min(100, g / p.valor * 100)}%"></i></div></div><b>${fmt(p.valor)}</b></div>`;
+        const g = gastado(mes, catDeSub(p.item), p.item), st = estadoPct(g / (p.valor || 1));
+        h += `<div class="row"><div class="l" style="flex:1"><div>${esc(p.item)}</div><small>Durante el mes · llevas ${fmt(g)} · paga ${selPagador(p)}</small><div class="bar"><i class="${st}" style="width:${Math.min(100, g / p.valor * 100)}%"></i></div></div><b>${fmt(p.valor)}</b></div>`;
         return;
       }
-      const on = !!P[p.item], venc = !on && mes === mesDe(hoyISO()) && p.dia < new Date().getDate() && `${mes}-${pad(p.dia)}` >= E.ahorroInicio;
+      const on = !!P[p.item], venc = !on && mes === mesDe(hoyISO()) && p.dia < new Date().getDate() && `${mes}-${pad(p.dia)}` >= INICIO_APP;
       h += `<div class="row"><button class="check ${on ? 'on' : ''}" onclick="togglePago('${esc(p.item).replace(/'/g, "\\'")}')" aria-label="Marcar pagado">${on ? '✓' : ''}</button>
         <div class="l" style="flex:1"><div>${esc(p.item)}</div><small>${p.dia ? 'Día ' + p.dia : 'Durante el mes'}${venc ? ' · <span class="neg">vencido</span>' : ''} · paga ${selPagador(p)}</small></div><b>${fmt(p.valor)}</b></div>`;
     });
@@ -613,18 +606,15 @@ function deshacerMesDeudas(){
 
 // ---------- Cuadre de caja: lo que tienes de verdad (cuenta + efectivo) vs. el saldo de la app ----------
 const fechaCorta = iso => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return `${d} ${MESES[m-1].slice(0, 3)} ${y}`; };
-// Saldo acumulado de la app: todos los ingresos − gastos − ahorro desde que empezaste a registrar.
-const saldoApp = () => E.movimientos.reduce((a, x) => a + (x.tipo === 'ingreso' ? x.valor : -x.valor), 0) - Object.entries(E.ahorro).filter(([k]) => k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
-const ahorroTotal = () => Object.entries(E.ahorro).filter(([k]) => k >= E.ahorroInicio).reduce((a, [, v]) => a + v, 0);
+// Saldo acumulado de la app: todos los ingresos − gastos desde que empezaste a registrar.
+const saldoApp = () => E.movimientos.reduce((a, x) => a + (x.tipo === 'ingreso' ? x.valor : -x.valor), 0);
 function vCuadre(){
-  const C = E.config.cuadreUlt || {}, conAh = !!C.conAhorro;
+  const C = E.config.cuadreUlt || {};
   const inp = (id, v) => `<input id="${id}" class="monto" style="font-size:24px" inputmode="numeric" placeholder="$ 0" value="${v ? fmt(v) : ''}" oninput="this.value=soloDigitos(this.value)?'$ '+soloDigitos(this.value).toLocaleString('es-CO'):'';calcCuadre()">`;
   let h = `<button class="btn sec" style="margin:0 0 12px" onclick="vista='inicio';render()">‹ Volver</button>
   <div class="card"><h2>¿Cuánto tienes hoy?</h2>
     <label for="cqCuenta">🏦 En la cuenta</label>${inp('cqCuenta', C.cuenta)}
-    <label for="cqEfectivo">💵 En efectivo</label>${inp('cqEfectivo', C.efectivo)}
-    <label class="row" style="margin:12px 0 0;color:var(--text);font-size:15px;border:0"><span>El ahorro diario está dentro de esa plata</span><input type="checkbox" id="cqAhorro" style="width:22px;height:22px;flex:none;-webkit-appearance:checkbox;appearance:checkbox" ${conAh ? 'checked' : ''} onchange="calcCuadre()"></label>
-    <p class="ayuda">Márcalo si el ahorro (${fmt(ahorroTotal())}) no lo tienes guardado aparte.</p></div>
+    <label for="cqEfectivo">💵 En efectivo</label>${inp('cqEfectivo', C.efectivo)}</div>
   <div class="card" id="cqRes"></div>`;
   const L = E.config.cuadres || [];
   if (L.length) h += `<div class="card"><h2>Cuadres anteriores</h2>${L.map(c => `<div class="row"><div class="l"><div>${fechaCorta(c.fecha)}</div><small>Cuenta ${fmt(c.cuenta)} · efectivo ${fmt(c.efectivo)} · app ${fmt(c.app)}</small></div><b style="white-space:nowrap" class="${Math.abs(c.dif) < 1 ? 'pos' : 'neg'}">${Math.abs(c.dif) < 1 ? '✓ cuadró' : (c.dif > 0 ? 'sobra ' : 'falta ') + fmt(Math.abs(c.dif))}</b></div>`).join('')}</div>`;
@@ -632,44 +622,26 @@ function vCuadre(){
   return h;
 }
 function datosCuadre(){
-  const cuenta = soloDigitos($('#cqCuenta').value), efectivo = soloDigitos($('#cqEfectivo').value), conAh = $('#cqAhorro').checked;
-  const app = saldoApp() + (conAh ? ahorroTotal() : 0), real = cuenta + efectivo;
-  return { cuenta, efectivo, conAh, app, real, dif: real - app };
+  const cuenta = soloDigitos($('#cqCuenta').value), efectivo = soloDigitos($('#cqEfectivo').value);
+  const app = saldoApp(), real = cuenta + efectivo;
+  return { cuenta, efectivo, app, real, dif: real - app };
 }
 function calcCuadre(){
   const el = $('#cqRes'); if (!el) return;
   const D = datosCuadre(), ok = Math.abs(D.dif) < 1;
   el.innerHTML = `<h2>Resultado</h2>
     <div class="row"><span>Tienes (cuenta + efectivo)</span><b>${fmt(D.real)}</b></div>
-    <div class="row"><span>Saldo de la app${D.conAh ? ' + ahorro' : ''}</span><b>${fmt(D.app)}</b></div>
+    <div class="row"><span>Saldo de la app</span><b>${fmt(D.app)}</b></div>
     <div class="row"><span><b>${ok ? 'Cuadra' : D.dif > 0 ? 'Te sobra' : 'Te falta'}</b></span><b class="${ok ? 'pos' : 'neg'}" style="font-size:20px">${ok ? '✓' : fmt(Math.abs(D.dif))}</b></div>
     <p class="ayuda">${ok ? '¡Todo registrado! 🎉' : D.dif > 0 ? 'Tienes más de lo que dice la app: puede faltar registrar un ingreso, o registraste un gasto de más.' : 'Tienes menos de lo que dice la app: seguramente hay gastos sin registrar. Repasa los Movimientos y regístralos con el botón +.'}</p>
-    <p class="ayuda">El saldo de la app es todo lo que has registrado desde el principio: ingresos − gastos − ahorro (incluye las motos).</p>
+    <p class="ayuda">El saldo de la app es todo lo que has registrado desde el principio: ingresos − gastos (incluye las motos).</p>
     <button class="btn" onclick="guardarCuadre()">Guardar este cuadre</button>`;
 }
 function guardarCuadre(){
   const D = datosCuadre(); if (!D.real) return toast('Escribe cuánto tienes', 'warn');
-  E.config.cuadreUlt = { cuenta: D.cuenta, efectivo: D.efectivo, conAhorro: D.conAh };
+  E.config.cuadreUlt = { cuenta: D.cuenta, efectivo: D.efectivo };
   E.config.cuadres = [{ fecha: hoyISO(), cuenta: D.cuenta, efectivo: D.efectivo, app: D.app, dif: D.dif }].concat((E.config.cuadres || []).filter(c => c.fecha !== hoyISO())).slice(0, 30);
   guardar(); toast(Math.abs(D.dif) < 1 ? 'Cuadre guardado ✓ Todo cuadra' : 'Cuadre guardado'); render();
-}
-function vAhorro(){
-  const A = ahorroResumen(), m = mes, n = diasDelMes(m), hoy = hoyISO();
-  const [y, mm] = m.split('-').map(Number);
-  const primero = (new Date(y, mm - 1, 1).getDay() + 6) % 7; // lunes = 0
-  let cal = ['L','M','M','J','V','S','D'].map(d => `<div style="background:none">${d}</div>`).join('') + '<div style="background:none"></div>'.repeat(primero);
-  for (let d = 1; d <= n; d++) {
-    const iso = `${m}-${pad(d)}`;
-    const cls = E.ahorro[iso] ? 'si' : (iso < hoy && iso >= E.ahorroInicio ? 'no' : '');
-    cal += `<div class="${cls} ${iso === hoy ? 'hoy' : ''}" ${iso <= hoy ? `onclick="tocarDiaAhorro('${iso}')" style="cursor:pointer"` : ''}>${d}</div>`;
-  }
-  let h = `<div class="card" style="text-align:center"><h2>Racha actual</h2><div class="grande">🔥 ${A.racha}</div><div class="centro">día${A.racha === 1 ? '' : 's'} seguidos ahorrando ${fmt(E.config.ahorroDiario)}</div>
-    ${E.ahorro[hoy] ? `<p class="pos" style="font-weight:600">✓ Ahorro de hoy listo</p><button class="btn peligro" onclick="tocarDiaAhorro('${hoy}')">Quitar el ahorro de hoy</button>` : A.hoyListo ? '<p class="ayuda">El ahorro empieza el ' + Number(E.ahorroInicio.slice(8)) + ' de ' + MESES[Number(E.ahorroInicio.slice(5, 7)) - 1] + '.</p>' : '<button class="btn" onclick="abrirAhorro()">Registrar el ahorro de hoy</button>'}</div>`;
-  if (A.deuda) h += `<div class="card"><h2>Deuda de ahorro</h2><p style="margin:0">Tienes <b class="neg">${A.faltan} día${A.faltan > 1 ? 's' : ''}</b> sin ahorrar. Debes apartar <b class="neg">${fmt(A.deuda)}</b> para ponerte al día. Esta deuda no se borra sola.</p>
-    <button class="btn" onclick="ponerseAlDia()">Ya aparté ${fmt(A.deuda)}, ponerme al día</button></div>`;
-  h += `<div class="card"><h2>Ahorrado en total</h2><div class="grande pos">${fmt(A.total)}</div><div class="centro">Este mes: ${fmt(Object.entries(E.ahorro).filter(([k]) => mesDe(k) === m).reduce((a, [, v]) => a + v, 0))}</div></div>`;
-  h += `<div class="card"><h2>${nombreMes(m)}</h2><div class="dias">${cal}</div><p class="ayuda">Verde: ahorraste. Rojo: no ahorraste. Toca un día para quitar o agregar su ahorro.</p></div>`;
-  return h;
 }
 function vEditar(){
   const jsq = t => esc(t).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -739,7 +711,7 @@ function vMotos(){
   const ing = suma('ingreso'), gas = suma('gasto'), neto = ing - gas, meta = fuenteMotos().valor;
   const esActual = mes === mesDe(hoyISO()), dias = esActual ? new Date().getDate() : diasDelMes(mes);
   const hoy = hoyISO(), Lh = L.filter(x => x.fecha === hoy), ih = Lh.filter(x => x.tipo === 'ingreso').reduce((a, x) => a + x.valor, 0), gh = Lh.filter(x => x.tipo === 'gasto').reduce((a, x) => a + x.valor, 0);
-  const pagosMotos = planConAhorro(mes).filter(p => p.pagaCon === 'Motos').reduce((a, p) => a + p.valor, 0);
+  const pagosMotos = planDelMes(mes).filter(p => p.pagaCon === 'Motos').reduce((a, p) => a + p.valor, 0);
   let h = '';
   if (esActual) h += `<div class="card"><h2>Hoy</h2><div class="kpis"><div class="kpi"><small>Ingresos</small><b class="pos">${fmt(ih)}</b></div><div class="kpi"><small>Gastos</small><b class="neg">${fmt(gh)}</b></div></div>
     <div style="display:flex;gap:8px"><button class="btn" onclick="abrirMoto('ingreso')">+ Ingreso</button><button class="btn sec" onclick="abrirMoto('gasto')">− Gasto</button></div></div>`;
@@ -791,22 +763,18 @@ $('#moGuardar').onclick = () => {
 };
 
 function vMas(){
-  return `<div class="card"><h2>Excel con dashboard</h2><p class="ayuda" style="margin-top:0">Descarga ${nombreMes(mes)} en Excel: dashboard, movimientos, presupuesto, plan de pagos, deudas y ahorro.</p>
+  return `<div class="card"><h2>Excel con dashboard</h2><p class="ayuda" style="margin-top:0">Descarga ${nombreMes(mes)} en Excel: dashboard, movimientos, presupuesto, plan de pagos y deudas.</p>
     <button class="btn" onclick="exportarExcel()">📊 Exportar a Excel</button></div>
   <div class="card"><h2>🔔 Alertas de la app</h2><p class="ayuda" style="margin-top:0">Apaga las que no quieras ver. Se guarda solo en este teléfono.</p>
-    ${[['ventana', 'Ventana "Ahorro de hoy" al abrir la app'], ['ahorro', 'Aviso de ahorro pendiente en Inicio'], ['deuda', 'Aviso de deuda de ahorro'], ['vencidos', 'Avisos de pagos vencidos'], ['presupuesto', 'Avisos de presupuesto (cerca o excedido)']].map(([k, t]) =>
+    ${[['vencidos', 'Avisos de pagos vencidos'], ['presupuesto', 'Avisos de presupuesto (cerca o excedido)']].map(([k, t]) =>
       `<label class="row" style="margin:0;color:var(--text);font-size:15px"><span>${t}</span><input type="checkbox" style="width:22px;height:22px;flex:none;-webkit-appearance:checkbox;appearance:checkbox" ${avisos()[k] ? 'checked' : ''} onchange="cambiarAviso('${k}', this.checked)"></label>`).join('')}</div>
   <div class="card"><h2>Avisos</h2><p class="ayuda" style="margin-top:0">Permite las notificaciones para recibir el aviso cuando te pases del presupuesto.</p>
     <button class="btn sec" onclick="pedirPermiso()">🔔 Activar notificaciones</button>
-    <button class="btn sec" onclick="calendario()">📲 Recordatorios de pagos y ahorro en el Calendario</button></div>
+    <button class="btn sec" onclick="calendario()">📲 Recordatorios de pagos en el Calendario</button></div>
   <div class="card"><h2>💵 Cuadre de caja</h2><p class="ayuda" style="margin-top:0">Escribe cuánto tienes en la cuenta y en efectivo y mira si cuadra con el saldo de la app.</p>
     <button class="btn sec" onclick="vista='cuadre';render()">Hacer cuadre</button></div>
   <div class="card"><h2>Categorías e ingresos</h2><p class="ayuda" style="margin-top:0">Agrega, cambia o borra categorías de gasto, conceptos, su presupuesto y tus fuentes de ingreso.</p>
     <button class="btn" onclick="vista='editar';render()">✏️ Editar categorías e ingresos</button></div>
-  <div class="card"><h2>Ahorro diario</h2><label for="cfgAhorro">Valor por día</label><input id="cfgAhorro" inputmode="numeric" value="${E.config.ahorroDiario.toLocaleString('es-CO')}">
-    <label for="cfgInicio">El ahorro empieza el</label><input type="date" id="cfgInicio" value="${E.ahorroInicio}">
-    <p class="ayuda">Los días anteriores a esta fecha no cuentan para la racha ni para la deuda de ahorro.</p>
-    <button class="btn sec" onclick="guardarAhorroCfg()">Guardar</button></div>
   ${SYNC.user ? `<div class="card"><h2>🔄 Sincronización</h2><p class="ayuda" style="margin-top:0">Conectado como <b>${esc(SYNC.user.email)}</b>. Lo que registres aquí aparece en el otro teléfono.</p>
     <button class="btn sec" onclick="cerrarSesion()">Cerrar sesión</button></div>` : ''}
   <div class="card"><h2>Copia de seguridad</h2><p class="ayuda" style="margin-top:0">${SYNC.user ? 'Tus datos están en este teléfono y en tu cuenta de Firebase.' : 'Tus datos viven solo en este iPhone.'} Guarda una copia cada cierto tiempo (por ejemplo, en iCloud Drive).</p>
@@ -927,7 +895,6 @@ function icsTexto(){
     ev(`pago-${i}-${p.item.replace(/\W/g, '')}`, `${ini}${pad(p.dia)}T090000`, `FREQ=MONTHLY;BYMONTHDAY=${p.dia}`,
        `💸 Pagar ${p.item} ${fmt(p.valor)}`, `Paga ${p.pagaCon}. Márcalo como pagado en Mis Finanzas.`, ['-P2D', 'PT0M']);
   });
-  ev('ahorro-diario', `${ini}${pad(now.getDate())}T200000`, 'FREQ=DAILY', `🐷 Ahorro del día ${fmt(E.config.ahorroDiario)}`, 'Aparta tu ahorro y regístralo en Mis Finanzas.', ['PT0M']);
   L.push('END:VCALENDAR');
   return L.join('\r\n');
 }
@@ -940,37 +907,11 @@ function calendario(){
   toast('Toca "Agregar todo" para guardar los recordatorios');
 }
 
-// ---------- Ahorro ----------
+// ---------- Alertas ----------
 // Preferencias de alertas: por teléfono (cada uno decide las suyas), no se sincronizan.
 const CLAVE_AVISOS = 'finanzas_avisos';
-function avisos(){ let a = {}; try { a = JSON.parse(localStorage.getItem(CLAVE_AVISOS)) || {}; } catch (e) {} return { ventana: true, ahorro: true, deuda: true, vencidos: true, presupuesto: true, ...a }; }
+function avisos(){ let a = {}; try { a = JSON.parse(localStorage.getItem(CLAVE_AVISOS)) || {}; } catch (e) {} return { vencidos: true, presupuesto: true, ...a }; }
 function cambiarAviso(k, v){ const a = avisos(); a[k] = v; try { localStorage.setItem(CLAVE_AVISOS, JSON.stringify(a)); } catch (e) {} toast(v ? 'Alerta activada' : 'Alerta apagada'); }
-function abrirAhorro(){
-  if (!E || document.querySelector('nav').style.display === 'none') return; // no tapar el inicio de sesión ni la bienvenida
-  const A = ahorroResumen();
-  $('#mAhorroTxt').innerHTML = `Aparta <b>${fmt(E.config.ahorroDiario)}</b> hoy. Llevas <b>${A.racha}</b> día${A.racha === 1 ? '' : 's'} de racha${A.deuda ? ` y debes <b class="neg">${fmt(A.deuda)}</b> de días anteriores` : ''}.`;
-  $('#mAhorro').classList.add('on');
-}
-$('#aSi').onclick = () => { E.ahorro[hoyISO()] = E.config.ahorroDiario; guardar(); $('#mAhorro').classList.remove('on'); toast('🐷 ¡Ahorro registrado! Racha: ' + ahorroResumen().racha); render(); };
-$('#aLuego').onclick = () => { $('#mAhorro').classList.remove('on'); toast('Te queda pendiente el ahorro de hoy', 'warn'); render(); };
-function tocarDiaAhorro(iso){
-  const txt = `${Number(iso.slice(8))} de ${MESES[Number(iso.slice(5, 7)) - 1]}`;
-  if (E.ahorro[iso]) {
-    if (!confirm(`¿Quitar el ahorro del ${txt} (${fmt(E.ahorro[iso])})?`)) return;
-    delete E.ahorro[iso]; guardar(); toast('Ahorro del ' + txt + ' quitado', 'warn');
-  } else {
-    if (iso < E.ahorroInicio) return toast('Ese día es antes de que empezara tu ahorro', 'warn');
-    if (!confirm(`¿Registrar ${fmt(E.config.ahorroDiario)} de ahorro el ${txt}?`)) return;
-    E.ahorro[iso] = E.config.ahorroDiario; guardar(); toast('🐷 Ahorro del ' + txt + ' registrado');
-  }
-  render();
-}
-function ponerseAlDia(){
-  const hoy = hoyISO(), f = new Date(E.ahorroInicio + 'T12:00');
-  while (true) { const iso = `${f.getFullYear()}-${pad(f.getMonth()+1)}-${pad(f.getDate())}`; if (iso >= hoy) break; if (!E.ahorro[iso]) E.ahorro[iso] = E.config.ahorroDiario; f.setDate(f.getDate() + 1); }
-  guardar(); toast('¡Al día con tu ahorro!'); render();
-}
-function guardarAhorroCfg(){ const v = soloDigitos($('#cfgAhorro').value), ini = $('#cfgInicio').value; if (!v) return toast('Escribe un valor', 'warn'); if (!/^\d{4}-\d{2}-\d{2}$/.test(ini)) return toast('Elige la fecha de inicio', 'warn'); E.config.ahorroDiario = v; E.ahorroInicio = ini; E.ahorroInicioFijado = true; guardar(); toast(`Ahorro de ${fmt(v)} desde el ${Number(ini.slice(8))} de ${MESES[Number(ini.slice(5, 7)) - 1]} ${ini.slice(0, 4)}`); render(); }
 
 // ---------- Otros ----------
 async function pedirPermiso(){
@@ -1003,8 +944,8 @@ async function exportarExcel(){
     const COP = '"$"#,##0', VERDE = 'FF0F766E', GRIS = 'FFF1F5F4';
     const cab = (ws, fila) => { ws.getRow(fila).eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: VERDE } }; c.alignment = { vertical: 'middle' }; }); };
     const titulo = (ws, txt) => { ws.getCell('A1').value = txt; ws.getCell('A1').font = { bold: true, size: 16, color: { argb: VERDE } }; };
-    const M = movsMes(mes), ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto'), A = ahorroResumen();
-    const ahorroMes = ahorroDelMes(mes);
+    const M = movsMes(mes), ing = totalTipo(mes, 'ingreso'), gas = totalTipo(mes, 'gasto');
+    const gasH = M.filter(x => x.tipo === 'gasto' && !x.motos).reduce((a, x) => a + x.valor, 0);
     const P = E.pagos[mes] || {};
 
     const dash = wb.addWorksheet('Dashboard', { views: [{ showGridLines: false }] }); // primera hoja
@@ -1036,7 +977,7 @@ async function exportarExcel(){
     // Dashboard
     titulo(dash, 'Dashboard financiero · ' + nombreMes(mes));
     dash.getCell('A2').value = 'Generado el ' + new Date().toLocaleDateString('es-CO'); dash.getCell('A2').font = { color: { argb: 'FF61706C' }, italic: true };
-    const kpis = [['Ingresos', ing, 'FF15803D'], ['Gastos', gas, 'FFB91C1C'], ['Ahorro del mes', ahorroMes, 'FF0F766E'], ['Saldo (tras ahorro)', ing - gas - ahorroMes, ing - gas - ahorroMes >= 0 ? 'FF15803D' : 'FFB91C1C']];
+    const kpis = [['Ingresos', ing, 'FF15803D'], ['Gastos', gas, 'FFB91C1C'], ['Gastos del hogar', gasH, 'FF0F766E'], ['Saldo', ing - gas, ing - gas >= 0 ? 'FF15803D' : 'FFB91C1C']];
     kpis.forEach(([n, v, col], i) => {
       const c1 = dash.getCell(4, 1 + i * 2), c2 = dash.getCell(5, 1 + i * 2);
       dash.mergeCells(4, 1 + i * 2, 4, 2 + i * 2); dash.mergeCells(5, 1 + i * 2, 5, 2 + i * 2);
@@ -1044,7 +985,7 @@ async function exportarExcel(){
       c2.value = v; c2.numFmt = COP; c2.font = { bold: true, size: 18, color: { argb: col } };
       [c1, c2].forEach(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GRIS } }; c.alignment = { horizontal: 'center' }; });
     });
-    dash.getCell('A6').value = `Racha de ahorro: ${A.racha} días · Ahorrado en total: ${fmt(A.total)}${A.deuda ? ' · Deuda de ahorro: ' + fmt(A.deuda) : ''}`;
+    dash.getCell('A6').value = `Presupuesto del hogar usado: ${Math.round(gasH / (presuTotal() || 1) * 100)}% (${fmt(gasH)} de ${fmt(presuTotal())})`;
     dash.getCell('A6').font = { italic: true };
     { const LM = movsMotos(mes), mi = LM.filter(x => x.tipo === 'ingreso').reduce((a, x) => a + x.valor, 0), mg = LM.filter(x => x.tipo === 'gasto').reduce((a, x) => a + x.valor, 0);
       dash.getCell('A7').value = `🏍️ Motos: ingresos ${fmt(mi)} · gastos ${fmt(mg)} · ganancia neta ${fmt(mi - mg)} (meta ${fmt(fuenteMotos().valor)})`; dash.getCell('A7').font = { italic: true };
@@ -1087,7 +1028,7 @@ async function exportarExcel(){
     const wpp = wb.addWorksheet('Plan de pagos');
     titulo(wpp, 'Plan de pagos · ' + nombreMes(mes));
     wpp.addRow([]); wpp.addRow(['Paga', 'Ítem', 'Valor', 'Día', 'Estado']); cab(wpp, 3);
-    planConAhorro(mes).forEach(p => wpp.addRow([p.pagaCon, p.item, p.valor, p.dia || 'Durante el mes', p.dia ? (P[p.item] ? 'PAGADO' : 'PENDIENTE') : (p.ahorro ? 'Ahorrado ' + fmt(ahorroDelMes(mes)) : p.deudas ? (p.hecho ? 'HECHO' : 'PENDIENTE') : 'Gastado ' + fmt(gastado(mes, catDeSub(p.item), p.item)))]));
+    planDelMes(mes).forEach(p => wpp.addRow([p.pagaCon, p.item, p.valor, p.dia || 'Durante el mes', p.dia ? (P[p.item] ? 'PAGADO' : 'PENDIENTE') : (p.deudas ? (p.hecho ? 'HECHO' : 'PENDIENTE') : 'Gastado ' + fmt(gastado(mes, catDeSub(p.item), p.item)))]));
     wpp.getColumn(3).numFmt = COP; [12, 26, 14, 16, 12].forEach((w, i) => wpp.getColumn(i + 1).width = w);
     wpp.addConditionalFormatting({ ref: `E4:E${wpp.rowCount}`, rules: [
       { type: 'containsText', operator: 'containsText', text: 'PENDIENTE', style: { font: { color: { argb: 'FFB91C1C' }, bold: true } } },
@@ -1101,13 +1042,6 @@ async function exportarExcel(){
     wdd.getColumn(2).numFmt = COP; wdd.getColumn(3).numFmt = COP; wdd.getColumn(4).numFmt = '0.00%';
     [26, 16, 14, 13, 14, 14, 15].forEach((w, i) => wdd.getColumn(i + 1).width = w);
 
-    // Ahorro
-    const wa = wb.addWorksheet('Ahorro');
-    titulo(wa, 'Ahorro diario');
-    wa.addRow([]); wa.addRow(['Fecha', 'Valor']); cab(wa, 3);
-    Object.keys(E.ahorro).filter(k => k >= E.ahorroInicio).sort().forEach(k => { const [y, mm, d] = k.split('-').map(Number); wa.addRow([new Date(Date.UTC(y, mm - 1, d)), E.ahorro[k]]); });
-    wa.addRow(['TOTAL', { formula: `SUM(B4:B${Math.max(4, wa.rowCount)})`, result: A.total }]); wa.lastRow.font = { bold: true };
-    wa.getColumn(1).numFmt = 'dd/mm/yyyy'; wa.getColumn(2).numFmt = COP; wa.getColumn(1).width = 14; wa.getColumn(2).width = 14;
 
     const buf = await wb.xlsx.writeBuffer();
     await entregarArchivo(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Finanzas-${mes}.xlsx`);
@@ -1131,6 +1065,7 @@ function marcarCambios(){
   const P = SYNC.prev || {}, now = Date.now(), dif = (a, b) => estable(a) !== estable(b);
   E.ts = E.ts || {}; E.del = E.del || [];
   if (dif(E.config, P.config)) E.ts.config = now;
+  // El ahorro ya no existe en la app; estos datos viejos solo se conservan tal cual para no romper la sincronización.
   if (E.ahorroInicio !== P.ahorroInicio) E.ts.inicio = now;
   for (const k of new Set([...Object.keys(E.ahorro || {}), ...Object.keys(P.ahorro || {})])) if ((E.ahorro || {})[k] !== (P.ahorro || {})[k]) E.ts['a:' + k] = now;
   const fe = aplanarPagos(E.pagos), fp = aplanarPagos(P.pagos);
@@ -1229,11 +1164,9 @@ function bienvenida(){
 function arrancar(primeraVez){
   document.querySelector('nav').style.display = ''; $('#fab').style.display = ''; document.querySelector('.mes').style.visibility = '';
   render();
-  // El ahorro "obligatorio": al abrir la app, si no has ahorrado hoy, te lo pide primero.
-  if (avisos().ventana && !ahorroResumen().hoyListo) setTimeout(abrirAhorro, primeraVez ? 1200 : 400);
 }
 if (SYNC.activo) iniciarSync(); else if (E && E.config) arrancar(); else bienvenida();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E) { render(); if (avisos().ventana && !ahorroResumen().hoyListo && !$('#mReg').classList.contains('on')) abrirAhorro(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E) { render(); } });
 </script>
 </body>
 </html>
